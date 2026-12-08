@@ -15,7 +15,7 @@ import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
-import { resolvePalettePigments } from '@/lib/paint/palettePigments'
+import { getPaletteSolveOptions, resolvePalettePigments } from '@/lib/paint/palettePigments'
 import { BUDGETS, type Budget } from '@/lib/paint/plan/planFit'
 import { formatThreadShare } from '@/lib/dmc/map/mapFit'
 import ColorEntry from './ColorEntry'
@@ -107,6 +107,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
 
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
+  const welcomeSolveOptions = useMemo(() => getPaletteSolveOptions(palette), [palette])
 
   const lib = useSimpleLibrary({ color, point, pictureName })
   const canvasSetup = useCanvasSetupState({ originalSource, palette })
@@ -594,7 +595,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         {fileInput}
         <div className={styles.welcomeBody}>
           <div className={styles.pigmentStudy} aria-hidden="true">
-            <WelcomeWordmark />
+            <WelcomeWordmark solveOptions={welcomeSolveOptions} />
           </div>
           <h1 className={styles.srOnly}>ColorWizard</h1>
           <p className={styles.tagline}>Open a picture. Click any color.</p>

@@ -72,20 +72,69 @@
   margin: 0 0 6px;
 }
 
-.welcomeWordmark {
+/* "Living word" (WelcomeWordmark, LivingWordCanvas). The stage height must match what
+   LivingWordCanvas lays out for: 260 px, or 240 px when the stage is 500 px or narrower
+   (on phones the stage is the full viewport width, see .pigmentStudy below). */
+.livingWord {
+  position: relative;
+  width: 100%;
+  height: 260px;
+  container-type: inline-size;
+}
+
+/* The server-rendered still: the same word, filled with the same picture, roughly where the
+   canvas draws it (font size and baseline follow LivingWordCanvas's layout). */
+.livingWordStill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(60% - 0.85em);
+  font-family: var(--s-serif);
+  font-weight: 600;
+  font-size: min(119.6px, calc((100cqw - 120px) / 4.98));
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  color: transparent;
+  background: url('/images/welcome-word-fill.webp') center / cover no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0.7px rgba(48, 46, 41, 0.5);
+  transition: opacity 200ms;
+  user-select: none;
+}
+
+@container (max-width: 500px) {
+  .livingWordStill {
+    top: calc(50% - 0.85em);
+    font-size: min(76.8px, calc((100cqw - 24px) / 4.98));
+  }
+}
+
+.livingWordHidden {
+  opacity: 0;
+}
+
+.livingWordLayer {
+  position: absolute;
+  inset: 0;
+}
+
+.livingWordCanvas {
   display: block;
   width: 100%;
-  height: auto;
-  /* The clip is shot on its own paper with a vignette; fade all four edges into the page's paper
-     so no rectangle shows (two linear fades, intersected). */
-  -webkit-mask-image:
-    linear-gradient(to right, transparent, #000 8%, #000 92%, transparent),
-    linear-gradient(to bottom, transparent, #000 22%, #000 74%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent, #000 8%, #000 92%, transparent),
-    linear-gradient(to bottom, transparent, #000 22%, #000 74%, transparent);
-  mask-composite: intersect;
+  height: 100%;
+  /* vertical swipes still scroll the page on phones */
+  touch-action: pan-y;
+}
+
+@media (hover: hover) {
+  .livingWordCanvas { cursor: none; }
+}
+
+@media (max-width: 500px) {
+  .livingWord { height: 240px; }
 }
 
 .wordmark {
