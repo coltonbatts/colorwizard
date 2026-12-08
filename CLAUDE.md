@@ -236,6 +236,7 @@ Where the studio keeps things:
 ### Working in this repo
 
 - Ignore `.claude/worktrees/` (stale copies pollute grep). Stage files by path, never `git add -A`.
+- The welcome wordmark video's Remotion source is `motion/welcome-wordmark/`, a separate npm project; the app's typecheck and lint exclude `motion/`. See its README to re-render.
 - Ask the owner before: adding a dependency, gating anything behind Pro, changing headline bands or plan wording, touching the desktop app, publishing anything, pushing.
 - Do not touch the DMC data pipeline, the desktop-only routes, the tinting-strength constants, or the solver/plan algorithms while working on exports; if an export seems to need it, stop and re-run `npm run benchmark:plan` and `npm run benchmark:paint -- --skip-baseline` to prove nothing regressed.
 

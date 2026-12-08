@@ -102,7 +102,7 @@ Hand this to the agent or person rebuilding the shot. It assumes the existing Re
 
 ## Build notes (first render, installed 2026-12-07)
 
-Composition `ThreePrimaries` in `output/shotcraft-test/src/ThreePrimaries.tsx` (gitignored, like the rest of `output/`). 1536 × 512, 30 fps, 168 frames (5.6 s). MP4 270 KB + AV1 WebM 250 KB, both limited-range BT.709.
+Composition `ThreePrimaries` in `motion/welcome-wordmark/src/ThreePrimaries.tsx` (moved into the repo from the gitignored `output/shotcraft-test/` on 2026-12-07; see that folder's README to re-render). 1536 × 512, 30 fps, 168 frames (5.6 s). MP4 270 KB + AV1 WebM 250 KB, both limited-range BT.709.
 
 Where the render departs from the prompt above:
 - **Primaries**: red `#D9243A`, yellow `#F7D117`, blue `#1E5BB8`. With the prompt's red and blue, spectral.js mixes red + blue to a maroon (`#543735`). The 1:1 mixes used: red + yellow `#F25E30`, yellow + blue `#5BA541`, blue + red `#523852`, all three `#7B623E` (a warm olive brown, not the near-black the prompt expected).

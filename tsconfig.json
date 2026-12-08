@@ -38,6 +38,7 @@
     "node_modules",
     "**/*.test.ts",
     "**/*.spec.ts",
-    "colorwizard"
+    "colorwizard",
+    "motion"
   ]
 }

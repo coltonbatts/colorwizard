@@ -5,5 +5,5 @@
     "target": "ES2020"
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", ".claude", ".next", "out", "colorwizard", "components/graphify-out"]
+  "exclude": ["node_modules", ".claude", ".next", "out", "colorwizard", "components/graphify-out", "motion"]
 }

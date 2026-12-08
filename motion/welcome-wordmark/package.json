@@ -1,0 +1,24 @@
+{
+  "name": "colorwizard-welcome-wordmark",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Remotion source for the web welcome wordmark (public/videos/welcome-wordmark.*).",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts ThreePrimaries out/three-primaries.mp4 --codec=h264 --crf=16",
+    "still": "remotion still src/index.ts ThreePrimaries out/last.png --frame=167",
+    "typecheck": "tsc --noEmit",
+    "encode": "sh encode.sh",
+    "build": "npm run render && npm run encode"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.484",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "remotion": "4.0.484"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.17",
+    "typescript": "6.0.3"
+  }
+}

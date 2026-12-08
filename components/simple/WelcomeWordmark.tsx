@@ -7,10 +7,10 @@ import styles from './simple.module.css'
  * The animated ColorWizard wordmark on the web welcome page, "Three Primaries" (5.6 s): a red square,
  * a yellow triangle and a blue disc meet on the page's paper, their overlaps mix like paint (spectral.js
  * mixes), and they slide left into the mark as "ColorWizard" is set down in ink. Stop motion, shot
- * overhead. Made in Remotion (source: output/shotcraft-test/src/ThreePrimaries.tsx, gitignored; brief:
- * docs/welcome-wordmark-animation-brief.md), encoded as AV1 WebM with an H.264 MP4 fallback, muted.
- * Encode both as limited-range BT.709 (Remotion writes full range, which browsers show blown out, so the
- * clip's paper no longer matches the page's).
+ * overhead. Made in Remotion (source: motion/welcome-wordmark/, `npm run build` there renders and
+ * encodes; brief: docs/welcome-wordmark-animation-brief.md), encoded as AV1 WebM with an H.264 MP4
+ * fallback, muted. Both are limited-range BT.709 (Remotion writes full range, which browsers show blown
+ * out, so the clip's paper no longer matches the page's); motion/welcome-wordmark/encode.sh does this.
  *
  * It plays once and holds on its last frame. The poster is that same last frame, so a browser that
  * refuses autoplay, a slow connection, or prefers-reduced-motion all show the finished wordmark.
