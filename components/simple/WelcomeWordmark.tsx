@@ -6,11 +6,10 @@ import type { SolveOptions } from '@/lib/paint/solveRecipe'
 import styles from './simple.module.css'
 
 /**
- * The wordmark on the web welcome page, "Living word" (chosen 2026-12-08, Studio Ops colorwizard-012):
- * "ColorWizard" set in EB Garamond 600 with its letters filled with the demo print (Hokusai,
- * Umezawa Manor; `public/images/welcome-word-fill.webp` is a graded mountain, hills, and warm-ochre
- * band cut from `public/images/demo/hokusai-umezawa.webp` at left 612, top 242, 630 × 144 -> 770 × 175
- * with sharp, webp q84 so rich values span the full word width with no washed-out edges).
+ * The wordmark on the web welcome page, "Living word":
+ * "ColorWizard" set in EB Garamond 600 sliced cleanly by a 1980s Apple 6-band horizontal
+ * spectrum (Emerald Green, Cadmium Gold, Tangerine Orange, Crimson Red, Royal Violet, Cobalt
+ * Blue) in `public/images/welcome-word-fill.webp` (770 × 112), paired with a Liquid Glass HUD.
  *
  * The server renders a still: the word as text, filled with that picture by `background-clip: text`.
  * It is the first paint, the no-JS version, and what stays if the canvas never loads. Once the page

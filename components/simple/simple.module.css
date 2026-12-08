@@ -82,9 +82,8 @@
   container-type: inline-size;
 }
 
-/* The server-rendered still: the same word, filled with the same graded woodblock strip,
-   matched to LivingWordCanvas's layout (fit-content centers the image 1:1 on the letters)
-   with crisp warm-ink framing and subtle cotton-paper lift so first paint reads finished. */
+/* The server-rendered still: the same word, sliced by the 6-band horizontal spectrum,
+   matched to LivingWordCanvas's etched layout (no heavy comic outlines) so first paint reads finished. */
 .livingWordStill {
   position: absolute;
   left: 50%;
@@ -99,12 +98,12 @@
   text-align: center;
   white-space: nowrap;
   color: transparent;
-  background: url('/images/welcome-word-fill.webp') center / cover no-repeat;
+  background: url('/images/welcome-word-fill.webp') center 47% / 100% 0.69em no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-stroke: 1.35px rgba(48, 46, 41, 0.84);
+  -webkit-text-stroke: 0.55px rgba(48, 46, 41, 0.28);
   paint-order: stroke fill;
-  filter: drop-shadow(0.9px 1.2px 0 rgba(255, 253, 248, 0.78)) drop-shadow(0 1px 1.5px rgba(48, 46, 41, 0.16));
+  filter: drop-shadow(0.7px 1px 0 rgba(255, 253, 248, 0.86));
   transition: opacity 140ms;
   user-select: none;
 }
@@ -113,7 +112,7 @@
   .livingWordStill {
     top: calc(56% - 0.8em);
     font-size: min(79.2px, calc((100cqw - 24px) / 4.98));
-    -webkit-text-stroke: 1.15px rgba(48, 46, 41, 0.84);
+    -webkit-text-stroke: 0.45px rgba(48, 46, 41, 0.28);
   }
 }
 
