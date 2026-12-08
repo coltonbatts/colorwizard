@@ -8,8 +8,9 @@ import styles from './simple.module.css'
 /**
  * The wordmark on the web welcome page, "Living word" (chosen 2026-12-08, Studio Ops colorwizard-012):
  * "ColorWizard" set in EB Garamond 600 with its letters filled with the demo print (Hokusai,
- * Umezawa Manor; `public/images/welcome-word-fill.webp` is its mountain-and-hills band, cut from
- * `public/images/demo/hokusai-umezawa.webp` at left 380, top 285, 770 × 175 with sharp, webp q82).
+ * Umezawa Manor; `public/images/welcome-word-fill.webp` is a graded mountain, hills, and warm-ochre
+ * band cut from `public/images/demo/hokusai-umezawa.webp` at left 612, top 242, 630 × 144 -> 770 × 175
+ * with sharp, webp q84 so rich values span the full word width with no washed-out edges).
  *
  * The server renders a still: the word as text, filled with that picture by `background-clip: text`.
  * It is the first paint, the no-JS version, and what stays if the canvas never loads. Once the page

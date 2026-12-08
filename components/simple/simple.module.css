@@ -73,25 +73,27 @@
 }
 
 /* "Living word" (WelcomeWordmark, LivingWordCanvas). The stage height must match what
-   LivingWordCanvas lays out for: 260 px, or 240 px when the stage is 500 px or narrower
+   LivingWordCanvas lays out for: 284 px, or 264 px when the stage is 500 px or narrower
    (on phones the stage is the full viewport width, see .pigmentStudy below). */
 .livingWord {
   position: relative;
   width: 100%;
-  height: 260px;
+  height: 284px;
   container-type: inline-size;
 }
 
-/* The server-rendered still: the same word, filled with the same picture, roughly where the
-   canvas draws it (font size and baseline follow LivingWordCanvas's layout). */
+/* The server-rendered still: the same word, filled with the same graded woodblock strip,
+   matched to LivingWordCanvas's layout (fit-content centers the image 1:1 on the letters)
+   with crisp warm-ink framing and subtle cotton-paper lift so first paint reads finished. */
 .livingWordStill {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(60% - 0.85em);
+  left: 50%;
+  top: calc(62% - 0.8em);
+  transform: translateX(-50%);
+  width: fit-content;
   font-family: var(--s-serif);
   font-weight: 600;
-  font-size: min(119.6px, calc((100cqw - 120px) / 4.98));
+  font-size: min(119.28px, calc((100cqw - 120px) / 4.98));
   letter-spacing: -0.03em;
   line-height: 1;
   text-align: center;
@@ -100,15 +102,18 @@
   background: url('/images/welcome-word-fill.webp') center / cover no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-stroke: 0.7px rgba(48, 46, 41, 0.5);
-  transition: opacity 200ms;
+  -webkit-text-stroke: 1.35px rgba(48, 46, 41, 0.84);
+  paint-order: stroke fill;
+  filter: drop-shadow(0.9px 1.2px 0 rgba(255, 253, 248, 0.78)) drop-shadow(0 1px 1.5px rgba(48, 46, 41, 0.16));
+  transition: opacity 140ms;
   user-select: none;
 }
 
 @container (max-width: 500px) {
   .livingWordStill {
-    top: calc(50% - 0.85em);
-    font-size: min(76.8px, calc((100cqw - 24px) / 4.98));
+    top: calc(56% - 0.8em);
+    font-size: min(79.2px, calc((100cqw - 24px) / 4.98));
+    -webkit-text-stroke: 1.15px rgba(48, 46, 41, 0.84);
   }
 }
 
@@ -134,7 +139,7 @@
 }
 
 @media (max-width: 500px) {
-  .livingWord { height: 240px; }
+  .livingWord { height: 264px; }
 }
 
 .wordmark {
@@ -200,7 +205,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome .primaryButton {
+  .welcome .primaryButton,
+  .livingWordStill {
     transition: none;
   }
 }
