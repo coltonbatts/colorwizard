@@ -9,13 +9,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { averageColorAt, DEMO_PICTURE, firstSamplePixel } from '@/lib/demoPicture'
-import { WelcomeWordmark } from './WelcomeWordmark'
+import WelcomeWizard from './WelcomeWizard'
 import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
-import { getPaletteSolveOptions, resolvePalettePigments } from '@/lib/paint/palettePigments'
+import { resolvePalettePigments } from '@/lib/paint/palettePigments'
 import { BUDGETS, type Budget } from '@/lib/paint/plan/planFit'
 import { formatThreadShare } from '@/lib/dmc/map/mapFit'
 import ColorEntry from './ColorEntry'
@@ -107,7 +107,6 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
 
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
-  const welcomeSolveOptions = useMemo(() => getPaletteSolveOptions(palette), [palette])
 
   const lib = useSimpleLibrary({ color, point, pictureName })
   const canvasSetup = useCanvasSetupState({ originalSource, palette })
@@ -252,7 +251,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   }, [openPicture])
 
   // The demo opens a real picture with a first sample already taken, as if it had been clicked.
-  const openDemo = async () => {
+  const openDemo = async (origin?: PourOrigin) => {
     const buffer = await openPicture(() => decodeImage(DEMO_PICTURE.src), DEMO_PICTURE.name, async () => DEMO_PICTURE.src)
     const ctx = buffer?.getContext('2d', { willReadFrequently: true })
     if (!buffer || !ctx) return
@@ -262,6 +261,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     const area = ctx.getImageData(left, top, Math.min(buffer.width - left, 2 * radius + 1), Math.min(buffer.height - top, 2 * radius + 1))
     const rgb = averageColorAt(area.data, area.width, area.height, x - left, y - top, radius)
     setPoint({ x, y, radius })
+    arrive(origin)
     setColor({ rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() })
     setThreadTab('match')
   }
@@ -594,28 +594,45 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       <main id="main-content" className={`${styles.app} ${styles.welcome} ${isDragging ? styles.dragging : ''}`}>
         {fileInput}
         <div className={styles.welcomeBody}>
-          <div className={styles.pigmentStudy} aria-hidden="true">
-            <WelcomeWordmark solveOptions={welcomeSolveOptions} />
+          <WelcomeWizard disabled={opening} onPickColor={openTyped} />
+
+          <div className={styles.welcomeCopy}>
+            <header className={styles.welcomeMasthead}>
+              <h1 className={styles.welcomeMark}>ColorWizard</h1>
+            </header>
+
+            <p className={styles.welcomeSub}>
+              Drop a picture anywhere and click any color. Get paint recipes, whole-picture mix plans, and matching DMC thread, all on your device.
+            </p>
+
+            <div className={styles.welcomeActions}>
+              <button type="button" className={styles.primaryButton} onClick={choosePicture}>
+                <span>{opening ? 'Opening…' : 'Open a picture'}</span>
+                <span className={styles.primaryArrow} aria-hidden="true">→</span>
+              </button>
+              <button type="button" className={styles.welcomeDemo} disabled={opening} onClick={() => void openDemo()}>
+                Try a demo
+              </button>
+            </div>
+
+            {(error || opening || isDragging) && (
+              <p className={styles.welcomeFeedback} role={error ? 'alert' : 'status'}>
+                {error ?? (opening ? 'Opening picture…' : 'Drop your picture anywhere to open it.')}
+              </p>
+            )}
+
+            <div className={styles.welcomeTools}>
+              <button type="button" onClick={() => changeSection('thread')}>DMC Thread Studio</button>
+              <details className={styles.libraryDisclosure}>
+                <summary>Library</summary>
+                <div className={styles.libraryContents}>
+                  {savedList}
+                  {libraryTools}
+                  {lib.saveError && <p role="alert" className={styles.smallNote}>{lib.saveError}</p>}
+                </div>
+              </details>
+            </div>
           </div>
-          <h1 className={styles.srOnly}>ColorWizard</h1>
-          <p className={styles.tagline}>Open a picture. Click any color.</p>
-          <button type="button" className={styles.primaryButton} onClick={choosePicture}>
-            {opening ? 'Opening…' : 'Open picture'} <span aria-hidden="true">↗</span>
-          </button>
-          <button type="button" className={styles.linkButton} onClick={() => changeSection('thread')}>
-            Open DMC Thread Studio →
-          </button>
-          <button type="button" className={styles.linkButton} onClick={() => void openDemo()}>Try a demo picture</button>
-          {entryOpen
-            ? <ColorEntry autoFocus onSubmit={openTyped} onCancel={() => setEntryOpen(false)} />
-            : <button type="button" className={styles.linkButton} onClick={() => setEntryOpen(true)}>Type a color</button>}
-          <p className={styles.hint} role={error ? 'alert' : 'status'}>
-            {error ?? (opening ? 'Opening picture…' : isDragging ? 'Drop your picture to begin.' : 'Or drop or paste a picture here.')}
-          </p>
-          <p className={styles.privacyNote}>Your picture stays on this device.</p>
-          {savedList}
-          {libraryTools}
-          {lib.saveError && <p role="alert" className={styles.smallNote}>{lib.saveError}</p>}
         </div>
       </main>
     )
@@ -917,9 +934,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
           <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={thread.setThreadTab} />
         </aside>
       ) : (
-      <aside className={styles.panel} aria-label={canvasSetup.setupOpen ? 'Canvas setup' : planMode ? 'Plan' : processMode ? 'Painting process' : 'Color'}>
+      <aside className={`${styles.panel} ${styles.colorPanel}`} aria-label={canvasSetup.setupOpen ? 'Canvas setup' : planMode ? 'Plan' : processMode ? 'Painting process' : 'Color'}>
         <div className={styles.toolbar}>
-          <span className={styles.wordmarkSmall}>ColorWizard</span>
+          {!thread.isPhone && <span className={styles.wordmarkSmall}>ColorWizard</span>}
           {!thread.isPhone && modeSwitch}
           <div className={styles.toolbarButtons}>
             <button type="button" onClick={choosePicture} title="Open a picture (⌘O)">Open…</button>
@@ -981,11 +998,16 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               onOpenColor={openColor}
             />
           ) : (
-            <p className={styles.emptyReadout}>Click the picture to read a color.</p>
+            <p className={styles.emptyReadout}>Pick a color from the picture.</p>
           )}
         </div>
 
-        {!canvasSetup.setupOpen && !planMode && !processMode && <>{savedList}{libraryTools}</>}
+        {!canvasSetup.setupOpen && !planMode && !processMode && (
+          <details className={`${styles.libraryDisclosure} ${styles.workspaceLibrary}`}>
+            <summary>Library</summary>
+            <div className={styles.libraryContents}>{savedList}{libraryTools}</div>
+          </details>
+        )}
         {phoneBar}
       </aside>
       )}

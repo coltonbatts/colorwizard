@@ -1,0 +1,42 @@
+{
+  "about": "Geometry of the PrimariesInk mark, in mark units (square side 100). Square [0,100]^2 turned srot deg about its centre; triangle of side a, height a*sqrt(3)/2*th, centroid (tx,ty), turned rot deg; disc centre (dx,dy), radius r. Found by search (2026-12-08); see the build notes in docs/welcome-wordmark-animation-brief.md.",
+  "params": {
+    "a": 137.074,
+    "tx": 77.316,
+    "ty": 23.022,
+    "rot": -9.96,
+    "dx": 114.872,
+    "dy": 78.9,
+    "r": 56,
+    "srot": 9.375,
+    "th": 0.951
+  },
+  "bbox": {
+    "minX": -7.477,
+    "minY": -51.078,
+    "W": 178.349,
+    "H": 185.979
+  },
+  "areas": {
+    "orange": 0.1755,
+    "green": 0.0593,
+    "violet": 0.0794,
+    "heart": 0.0502,
+    "red": 0.2077,
+    "yellow": 0.1116,
+    "blue": 0.3163
+  },
+  "heart": [
+    85.631,
+    45.894
+  ],
+  "checks": {
+    "cornerAndCentreClearancePx@160": 6.0,
+    "edgeToCentreShare": 0.3,
+    "squareTriangleCrossingInDisc": {
+      "shareOfRadius": 0.47,
+      "angleDeg": 70.7
+    },
+    "heartOffCentre": 0.031
+  }
+}

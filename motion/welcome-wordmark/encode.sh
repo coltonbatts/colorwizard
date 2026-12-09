@@ -1,14 +1,15 @@
 #!/bin/sh
-# Turns out/three-primaries.mp4 (Remotion's full-range H.264) into the three files the welcome page
-# loads, in out/web/. Needs ffmpeg built with libsvtav1 and libx264, and cwebp.
+# Turns a Remotion render (full-range H.264) into the three files the welcome page loads.
+#   sh encode.sh [input.mp4] [output dir]     defaults: out/three-primaries.mp4, out/web
+# Needs ffmpeg built with libsvtav1 and libx264, and cwebp.
 #
 # Both videos are re-encoded as limited-range BT.709. Remotion writes full-range YUV; browsers decode
 # the web clips as limited range, which blows the paper out to near-white and shows the clip's edge
 # against the page. The poster is the exact last frame.
 set -eu
 cd "$(dirname "$0")"
-IN=out/three-primaries.mp4
-OUT=out/web
+IN=${1:-out/three-primaries.mp4}
+OUT=${2:-out/web}
 mkdir -p "$OUT"
 VF="scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p"
 TAGS="-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc iec61966-2-1"

@@ -110,54 +110,56 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
 
   return (
     <div className={styles.readout}>
-      <div ref={swatchRef} className={styles.swatch}>
-        <div ref={fillRef} className={styles.swatchFill} style={{ backgroundColor: color.hex }} />
+      <div className={styles.resultSwatches} role="group" aria-label="Color matches">
+        <div
+          className={styles.resultComparison}
+          role="img"
+          aria-label={recipe ? `Target ${color.hex}, predicted mix ${recipe.predictedHex}` : `Sampled color ${color.hex}`}
+        >
+          <div ref={swatchRef} className={styles.swatch}>
+            <div ref={fillRef} className={styles.swatchFill} style={{ backgroundColor: color.hex }} />
+            <span>Sample</span>
+          </div>
+          <div className={styles.resultChip} style={{ backgroundColor: recipe?.predictedHex }}>
+            <span>Paint</span>
+          </div>
+        </div>
+        <div className={styles.resultChip} style={{ backgroundColor: primary?.hex }} role="img" aria-label={primary ? `DMC ${primary.number}, ${primary.hex}` : 'Thread match'}>
+          <span>{primary ? `DMC ${primary.number}` : 'Thread'}</span>
+        </div>
       </div>
 
-      <header className={styles.identity}>
-        <h2 className={styles.colorName}>{isCurrent && name ? name : ' '}</h2>
-        <div className={styles.facts}>
-          <button type="button" className={styles.code} onClick={() => void copy(color.hex)} title="Copy hex">
-            {copied === color.hex ? 'Copied' : color.hex}
-          </button>
-          {isCurrent && name && <span>Closest name</span>}
+      <header className={`${styles.identity} ${styles.resultIdentity}`}>
+        <div>
+          <h2 className={styles.colorName}>{isCurrent && name ? name : ' '}</h2>
+          <div className={styles.facts}>
+            <button type="button" className={styles.code} onClick={() => void copy(color.hex)} title="Copy hex">
+              {copied === color.hex ? 'Copied' : color.hex}
+            </button>
+          </div>
         </div>
-        {isCurrent && name && <BasisNote topic="name" />}
+        <section className={styles.resultSave} aria-label="Keep this color">
+          <button
+            type="button"
+            className={styles.saveButton}
+            disabled={!canKeep}
+            aria-label={snapshot ? 'Saved on this device' : existing ? 'Update saved color' : 'Save color'}
+            onClick={() => {
+              const outcome = onSave({
+                name,
+                paint: !snapshot && recipe && ingredients.length > 0 ? { paletteName, recipe } : undefined,
+                thread: primary ? { number: primary.number, name: primary.name, hex: primary.hex, deltaE00: primary.deltaE00, colorConfidence: primary.colorConfidence } : undefined,
+              })
+              if (outcome) setKept(outcome)
+            }}
+          >
+            {snapshot ? 'Saved' : existing ? 'Update' : 'Save color'}
+          </button>
+          <p className={styles.smallNote} role="status">
+            {!keptEntry ? '' : kept === 'updated' ? 'Updated the saved color.' : kept === 'created' ? 'Saved to Library.' : ''}
+          </p>
+        </section>
       </header>
-
-      <section className={styles.keep} aria-label="Keep this color">
-        <button
-          type="button"
-          className={styles.saveButton}
-          disabled={!canKeep}
-          onClick={() => {
-            const outcome = onSave({
-              name,
-              paint: !snapshot && recipe && ingredients.length > 0 ? { paletteName, recipe } : undefined,
-              thread: primary ? { number: primary.number, name: primary.name, hex: primary.hex, deltaE00: primary.deltaE00, colorConfidence: primary.colorConfidence } : undefined,
-            })
-            if (outcome) setKept(outcome)
-          }}
-        >
-          {snapshot ? 'Saved on this device' : existing ? 'Update saved color' : 'Save color'}
-        </button>
-        <p className={styles.smallNote} role="status">
-          {!keptEntry ? '' : kept === 'updated' ? 'Updated the saved color.' : kept === 'created' ? 'Saved. Find it under Saved on this device.' : ''}
-        </p>
-        <p className={styles.smallNote}>Keeps this color with the paint recipe and thread match shown here, in this browser. The picture is not saved.</p>
-        {keptEntry && <SavedNote key={`note-${keptEntry.id}`} note={keptEntry.note ?? ''} onCommit={(note) => onNote(keptEntry.id, note)} />}
-        {keptEntry && (
-          <CollectionPicker
-            key={`collections-${keptEntry.id}`}
-            color={keptEntry}
-            collections={collections}
-            onToggle={(collectionId, member) => onToggleCollection(keptEntry.id, collectionId, member)}
-            onCreate={(name) => onCreateCollection(keptEntry.id, name)}
-          />
-        )}
-      </section>
-
-      <ColorUnderstanding hex={color.hex} onOpenColor={onOpenColor} />
 
       <section className={styles.section} aria-labelledby="paint-heading" aria-busy={!recipe && !paintFailed} data-recipe-target={recipe ? color.hex : undefined}>
         <div className={styles.sectionHead}>
@@ -166,11 +168,7 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
         </div>
         {recipe && fit && ingredients.length > 0 ? (
           <div>
-            <div className={styles.compare} role="img" aria-label={`Target ${color.hex}, predicted mix ${recipe.predictedHex}`}>
-              <div style={{ backgroundColor: color.hex }}><span>Target</span></div>
-              <div style={{ backgroundColor: recipe.predictedHex }}><span>{fit.verdict === 'cannot' ? 'Closest' : 'Mix'}</span></div>
-            </div>
-            <p className={`${styles.fitNote} ${fit.verdict === 'cannot' ? styles.fitCannot : ''}`}>{fit.detail}</p>
+            {fit.verdict === 'cannot' && <p className={`${styles.fitNote} ${styles.fitCannot}`}>{fit.detail}</p>}
             <div className={fit.verdict === 'cannot' ? styles.dimmed : undefined}>
               <div className={styles.mixBar} aria-hidden="true">
                 {ingredients.map(({ pigment, weight }) => (
@@ -187,9 +185,14 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
                 ))}
               </ul>
             </div>
-            {roundingNote(recipe) && <p className={styles.smallNote}>{roundingNote(recipe)}</p>}
-            <p className={styles.smallNote}>Spectral model · {paletteName}. A starting point to adjust by eye.</p>
-            <p className={styles.smallNote}>{MODEL_CAVEAT}</p>
+            <p className={styles.modelLabel}>Model mix · {paletteName}</p>
+            <details className={styles.resultDisclosure}>
+              <summary>About this mix</summary>
+              {fit.verdict !== 'cannot' && <p className={styles.smallNote}>{fit.detail}</p>}
+              {roundingNote(recipe) && <p className={styles.smallNote}>{roundingNote(recipe)}</p>}
+              <p className={styles.smallNote}>{MODEL_CAVEAT}</p>
+              <BasisNote topic="paint" />
+            </details>
           </div>
         ) : (
           <div role={paintFailed ? 'alert' : 'status'} className={styles.pending}>
@@ -203,7 +206,6 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
             {' '}<button type="button" className={styles.linkButton} onClick={onRecalculate}>Make a new recipe</button>
           </p>
         ) : <PaintPalette palette={palette} />}
-        <BasisNote topic="paint" />
       </section>
 
       <section className={styles.section} aria-labelledby="thread-heading" aria-busy={!threads && !threadFailed}>
@@ -215,7 +217,6 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
           <div className={`${styles.threadBody} ${isCurrent ? '' : styles.stale}`}>
             <FlossImage hex={primary.hex} className={styles.floss} />
             <div className={styles.threadDetails}>
-              {threadFit && <p className={`${styles.fitNote} ${styles.threadNote}`}>{threadFit.detail}</p>}
               <button type="button" className={styles.threadPrimary} onClick={() => void copy(primary.number)} title="Copy DMC number">
                 <span>
                   <strong>DMC {primary.number}</strong>
@@ -229,36 +230,41 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
                 <em>{copied === primary.number ? 'Copied' : 'Copy'}</em>
               </button>
 
-              {nearby.length > 0 && (
-                <div className={styles.chipRow}>
-                  <span className={styles.rowLabel}>Also close</span>
-                  {nearby.map((thread) => (
-                    <button key={thread.id} type="button" className={styles.chip} onClick={(event) => onOpenColor(thread.hex, originOf(event))} title={`DMC ${thread.number} · ${thread.name}`}>
-                      <i style={{ backgroundColor: thread.hex }} aria-hidden="true" />
-                      {thread.number}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {ladder.length > 1 && (
-                <div className={styles.ladderRow}>
-                  <span className={styles.rowLabel}>Light to dark</span>
-                  <div className={styles.ladder}>
-                    {ladder.map((thread) => (
-                      <button
-                        key={thread.id}
-                        type="button"
-                        className={thread.id === primary.id ? styles.ladderCurrent : undefined}
-                        style={{ backgroundColor: thread.hex }}
-                        onClick={(event) => onOpenColor(thread.hex, originOf(event))}
-                        title={`DMC ${thread.number} · ${thread.name}`}
-                        aria-label={`DMC ${thread.number}, ${thread.name}`}
-                      />
+              <details className={styles.resultDisclosure}>
+                <summary>Compare threads</summary>
+                {threadFit && <p className={styles.smallNote}>{threadFit.detail}</p>}
+                {nearby.length > 0 && (
+                  <div className={styles.chipRow}>
+                    <span className={styles.rowLabel}>Also close</span>
+                    {nearby.map((thread) => (
+                      <button key={thread.id} type="button" className={styles.chip} onClick={(event) => onOpenColor(thread.hex, originOf(event))} title={`DMC ${thread.number} · ${thread.name}`}>
+                        <i style={{ backgroundColor: thread.hex }} aria-hidden="true" />
+                        {thread.number}
+                      </button>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+
+                {ladder.length > 1 && (
+                  <div className={styles.ladderRow}>
+                    <span className={styles.rowLabel}>Light to dark</span>
+                    <div className={styles.ladder}>
+                      {ladder.map((thread) => (
+                        <button
+                          key={thread.id}
+                          type="button"
+                          className={thread.id === primary.id ? styles.ladderCurrent : undefined}
+                          style={{ backgroundColor: thread.hex }}
+                          onClick={(event) => onOpenColor(thread.hex, originOf(event))}
+                          title={`DMC ${thread.number} · ${thread.name}`}
+                          aria-label={`DMC ${thread.number}, ${thread.name}`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <BasisNote topic="thread" />
+              </details>
             </div>
           </div>
         ) : (
@@ -267,9 +273,26 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
         {primary && savedColor?.attachments.thread && savedColor.attachments.thread.number !== primary.number && (
           <p className={styles.smallNote}>Saved with DMC {savedColor.attachments.thread.number}; the catalog now matches DMC {primary.number}.</p>
         )}
-        {primary && <BasisNote topic="thread" />}
       </section>
 
+      <details className={`${styles.resultDisclosure} ${styles.resultMore}`}>
+        <summary>Explore this color</summary>
+        {isCurrent && name && <BasisNote topic="name" />}
+        <ColorUnderstanding hex={color.hex} onOpenColor={onOpenColor} />
+      </details>
+      {keptEntry && (
+        <details className={`${styles.resultDisclosure} ${styles.resultMore}`}>
+          <summary>Notes and collections</summary>
+          <SavedNote key={`note-${keptEntry.id}`} note={keptEntry.note ?? ''} onCommit={(note) => onNote(keptEntry.id, note)} />
+          <CollectionPicker
+            key={`collections-${keptEntry.id}`}
+            color={keptEntry}
+            collections={collections}
+            onToggle={(collectionId, member) => onToggleCollection(keptEntry.id, collectionId, member)}
+            onCreate={(name) => onCreateCollection(keptEntry.id, name)}
+          />
+        </details>
+      )}
     </div>
   )
 }

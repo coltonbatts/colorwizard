@@ -37,7 +37,7 @@ async function waitForRecipe(page, hex) {
   await page.waitForFunction(hex => document.querySelector('[data-recipe-target]')?.getAttribute('data-recipe-target') === hex, hex)
   assert.equal(await hexReadout(page).innerText(), hex)
   assert.equal(await paint(page).getAttribute('aria-busy'), 'false')
-  const comparison = await paint(page).getByRole('img').getAttribute('aria-label')
+  const comparison = await page.getByRole('img', { name: /^Target .*predicted mix/ }).getAttribute('aria-label')
   assert.ok(comparison.startsWith(`Target ${hex}, predicted mix #`), comparison)
   const predicted = comparison.slice(-7)
   // These curated colors fit the model. Reject an unrelated recipe, without locking the optimizer's exact answer.
@@ -51,6 +51,11 @@ async function tap(page, locator, touch) {
   await locator.scrollIntoViewIfNeeded()
   if (touch) await locator.tap()
   else await locator.click()
+}
+
+async function showDisclosure(page, title) {
+  const summary = page.locator('summary').filter({ hasText: new RegExp(`^${title}$`) })
+  if (!(await summary.evaluate(el => el.parentElement.open))) await summary.click()
 }
 
 async function pick(page, fraction, touch, expected, verifyPixel = true) {
@@ -155,7 +160,7 @@ async function runViewport(name, options) {
     await pick(page, .65, options.hasTouch, '#397DA8')
     await page.waitForTimeout(180) // debounce elapsed; worker request is deliberately still pending
     assert.equal(await paint(page).getAttribute('aria-busy'), 'true')
-    assert.equal(await paint(page).getByRole('img').count(), 0, 'An old recipe is paired with the new target')
+    assert.equal(await page.getByRole('img', { name: /^Target .*predicted mix/ }).count(), 0, 'An old recipe is paired with the new target')
     assert.ok(await saveButton(page).isDisabled(), 'Save is enabled for an unfinished recipe')
     const cool = await waitForRecipe(page, '#397DA8')
     assert.notEqual(warm.predicted, cool.predicted)
@@ -184,6 +189,7 @@ async function runViewport(name, options) {
     assert.equal(await hexReadout(page).innerText(), '#397DA8')
     await page.reload({ waitUntil: 'networkidle' })
     assert.equal(await canvas(page).count(), 0, 'The source picture is deliberately not persisted')
+    await showDisclosure(page, 'Library')
     const recoveredButton = page.getByRole('button', { name: 'Open saved color #397DA8', exact: true })
     await recoveredButton.waitFor()
     await page.screenshot({ path: path.join(artifacts, `${name}-welcome-recovery.png`), fullPage: true })
@@ -201,6 +207,7 @@ async function runViewport(name, options) {
     await page.getByRole('button', { name: 'Remove Phthalo Blue', exact: true }).click()
     await page.getByRole('button', { name: 'Remove Cadmium Red', exact: true }).click()
     await page.reload({ waitUntil: 'networkidle' })
+    await showDisclosure(page, 'Library')
     await tap(page, page.getByRole('button', { name: 'Open saved color #397DA8', exact: true }), options.hasTouch)
     assert.deepEqual(await waitForRecipe(page, '#397DA8'), saved.shown, 'Palette changes rewrote the saved recipe')
     assert.deepEqual(issues, [], 'Browser console failures')
@@ -233,6 +240,20 @@ async function demoFlow(name, options) {
     await tap(page, page.getByRole('button', { name: 'Plan', exact: true }), options.hasTouch)
     await page.getByRole('heading', { name: 'A fair repaint' }).waitFor({ timeout: 30000 })
     await page.screenshot({ path: path.join(artifacts, `demo-${name}.png`) })
+    await page.reload({ waitUntil: 'networkidle' })
+    const demo = page.getByRole('button', { name: 'Sample a color from the example picture' })
+    const image = await demo.boundingBox()
+    const position = { x: image.width * .53, y: image.height * .35 }
+    if (options.hasTouch) await demo.tap({ position })
+    else await demo.click({ position })
+    await hexReadout(page).waitFor()
+    const mountain = await hexReadout(page).innerText()
+    // Pointer events round to screen pixels before mapping back onto the full-size print.
+    assert.match(mountain, /^#[0-9A-F]{6}$/)
+    for (const channel of [1, 3, 5]) {
+      assert.ok(Math.abs(parseInt(mountain.slice(channel, channel + 2), 16) - parseInt('#314C68'.slice(channel, channel + 2), 16)) <= 8, mountain)
+    }
+    await waitForRecipe(page, mountain)
     assert.deepEqual(issues, [])
     results.push({ name: `demo-${name}`, status: 'passed', hex })
   } finally { await context.close() }
@@ -245,6 +266,7 @@ async function storageFailures() {
   await page.goto(origin, { waitUntil: 'networkidle' })
   await page.evaluate(key => localStorage.setItem(key, '["#397da8"]'), legacyKey) // an old save: hex only
   await page.reload({ waitUntil: 'networkidle' })
+  await showDisclosure(page, 'Library')
   await page.getByRole('button', { name: 'Open saved color #397DA8' }).click()
   await waitForRecipe(page, '#397DA8')
   await page.evaluate(key => {
@@ -269,6 +291,7 @@ async function storageFailures() {
   assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), '["#397da8"]', 'The old save was modified')
   await page.evaluate(key => localStorage.setItem(key, '{damaged'), savedKey)
   await page.reload({ waitUntil: 'networkidle' })
+  await showDisclosure(page, 'Library')
   await page.getByRole('alert').filter({ hasText: 'Saved colors couldn’t be read' }).waitFor()
   await openTerracotta(page)
   await pick(page, .5, false, '#C45C3E')
@@ -278,6 +301,7 @@ async function storageFailures() {
   // An unreadable old save is kept too, when there is no new library yet.
   await page.evaluate(([key, old]) => { localStorage.removeItem(key); localStorage.setItem(old, '{damaged') }, [savedKey, legacyKey])
   await page.reload({ waitUntil: 'networkidle' })
+  await showDisclosure(page, 'Library')
   await page.getByRole('alert').filter({ hasText: 'Saved colors couldn’t be read' }).waitFor()
   assert.equal(await page.evaluate(key => localStorage.getItem(key), legacyKey), '{damaged', 'A damaged old save was overwritten')
   assert.deepEqual(issues, [])
@@ -324,7 +348,7 @@ async function imageAndSolverBoundaries() {
   await page.getByRole('button', { name: 'Try recipe again' }).click()
   await page.getByRole('alert').filter({ hasText: 'Couldn’t calculate a paint recipe.' }).waitFor()
   await page.locator('summary').filter({ hasText: 'Your paints' }).click()
-  await page.getByRole('button', { name: 'Back to the Core six' }).click()
+  await page.getByRole('button', { name: 'Back to Core six + Burnt Sienna' }).click()
   await waitForRecipe(page, '#C45C3E')
   assert.deepEqual(issues, [])
   await context.close()
@@ -353,6 +377,7 @@ async function artworkUpload(touch) {
   assert.ok(actual.every((channel, i) => Math.abs(channel - expected[i]) <= 2), `JPEG sample ${actual} differs from independent source average ${expected}`)
   const saved = await saveAndRead(page, touch, hex)
   await page.reload({ waitUntil: 'networkidle' })
+  await showDisclosure(page, 'Library')
   await tap(page, page.getByRole('button', { name: `Open saved color ${hex}` }), touch)
   assert.deepEqual(await waitForRecipe(page, hex), saved.shown)
   await page.screenshot({ path: path.join(artifacts, `artwork-${touch ? 'phone' : 'desktop'}.png`), fullPage: true })
@@ -437,6 +462,7 @@ async function understandFlow(name, options) {
     await input.fill('#4f7a3a')
     await input.press('Enter')
     assert.equal(await hexReadout(page).innerText(), '#4F7A3A')
+    await showDisclosure(page, 'Explore this color')
     const understanding = page.getByTestId('understanding')
     await understanding.waitFor()
     assert.match(await understanding.innerText(), /^THIS COLOR\s+A cool, mid-value, muted yellow-green\./i)
@@ -453,9 +479,11 @@ async function understandFlow(name, options) {
     await waitForRecipe(page, '#4F7A3A')
     // Every result says how it was found; thread never claims an exact match.
     const thread = page.getByRole('region', { name: 'Thread', exact: true })
+    await showDisclosure(page, 'Compare threads')
     await thread.locator('details[data-topic="thread"]').waitFor()
     assert.doesNotMatch(await thread.innerText(), /exact/i)
     assert.match(await thread.innerText(), /in catalog/)
+    await showDisclosure(page, 'About this mix')
     await page.locator('details[data-topic="name"]').waitFor()
     const chips = { name: 'Catalog match', relationships: 'Calculated', paint: 'Calculated', thread: 'Catalog match' }
     for (const [topic, chip] of Object.entries(chips)) {
@@ -522,26 +550,29 @@ async function keepFlow(name, options) {
     await waitForRecipe(page, '#4F7A3A')
     await tap(page, saveButton(page), touch)
     await keepSection.getByRole('button', { name: 'Saved on this device', exact: true }).waitFor()
-    await keepSection.getByText('Saved. Find it under Saved on this device.').waitFor()
+    await keepSection.getByText('Saved to Library.').waitFor()
     let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
     assert.equal(stored.colors.length, 1)
     const first = stored.colors[0]
     assert.ok(first.nameSnapshot && first.attachments.paint && first.attachments.thread && first.collectionIds.length === 0)
     // A note is saved when you leave the field.
-    await keepSection.getByLabel('Note').fill('Leaves, second pass')
-    await keepSection.getByLabel('Note').blur()
-    await keepSection.getByText('Note saved.').waitFor()
+    await showDisclosure(page, 'Notes and collections')
+    await page.getByLabel('Note').fill('Leaves, second pass')
+    await page.getByLabel('Note').blur()
+    await page.getByText('Note saved.').waitFor()
     // Reload: the color, its recipe, its thread and its note come back as saved.
     await page.reload({ waitUntil: 'networkidle' })
+    await showDisclosure(page, 'Library')
     await tap(page, page.getByRole('button', { name: 'Open saved color #4F7A3A', exact: true }), touch)
+    await showDisclosure(page, 'Notes and collections')
     await keepSection.getByRole('button', { name: 'Saved on this device', exact: true }).waitFor()
-    assert.equal(await keepSection.getByLabel('Note').inputValue(), 'Leaves, second pass')
+    assert.equal(await page.getByLabel('Note').inputValue(), 'Leaves, second pass')
     assert.deepEqual((await waitForRecipe(page, '#4F7A3A')).predicted, first.attachments.paint.recipe.predictedHex)
     await page.getByRole('region', { name: 'Thread', exact: true }).getByText(`DMC ${first.attachments.thread.number}`, { exact: true }).waitFor()
     // The same color again updates the reference. No twin, the note stays.
     await typeColor('#4F7A3A')
     await waitForRecipe(page, '#4F7A3A')
-    assert.equal(await keepSection.getByLabel('Note').inputValue(), 'Leaves, second pass')
+    assert.equal(await page.getByLabel('Note').inputValue(), 'Leaves, second pass')
     await tap(page, page.getByRole('button', { name: 'Update saved color', exact: true }), touch)
     await keepSection.getByText('Updated the saved color.').waitFor()
     stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
@@ -551,6 +582,7 @@ async function keepFlow(name, options) {
     assert.equal(stored.colors[0].createdAt, first.createdAt)
     assert.ok(stored.colors[0].updatedAt >= first.updatedAt)
     // Removing it leaves nothing behind.
+    await showDisclosure(page, 'Library')
     if (!touch) await page.getByRole('button', { name: 'Open saved color #4F7A3A', exact: true }).hover() // the × shows on hover
     await tap(page, page.getByRole('button', { name: 'Remove saved color #4F7A3A', exact: true }), touch)
     stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
@@ -574,7 +606,7 @@ async function collectionsFlow(name, options) {
   const page = await context.newPage()
   const issues = watch(page)
   const touch = !!options.hasTouch
-  const keepSection = page.getByRole('region', { name: 'Keep this color', exact: true })
+  const notes = page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Notes and collections$/ }) })
   const filters = page.getByRole('group', { name: 'Show collection', exact: true })
   const library = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
   const chips = () => page.getByRole('button', { name: /^Open saved color #/ })
@@ -586,9 +618,10 @@ async function collectionsFlow(name, options) {
     assert.equal(await hexReadout(page).innerText(), hex)
   }
   const newCollection = async title => {
-    await tap(page, keepSection.getByRole('button', { name: 'New collection…', exact: true }), touch)
-    await keepSection.getByLabel('Collection name').fill(title)
-    await keepSection.getByLabel('Collection name').press('Enter')
+    await showDisclosure(page, 'Notes and collections')
+    await tap(page, notes.getByRole('button', { name: 'New collection…', exact: true }), touch)
+    await notes.getByLabel('Collection name').fill(title)
+    await notes.getByLabel('Collection name').press('Enter')
   }
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
@@ -603,8 +636,8 @@ async function collectionsFlow(name, options) {
 
     // A new collection takes the color it was made from.
     await newCollection('Roof')
-    await keepSection.getByRole('checkbox', { name: 'Roof', exact: true }).waitFor()
-    assert.equal(await keepSection.getByRole('checkbox', { name: 'Roof', exact: true }).isChecked(), true)
+    await notes.getByRole('checkbox', { name: 'Roof', exact: true }).waitFor()
+    assert.equal(await notes.getByRole('checkbox', { name: 'Roof', exact: true }).isChecked(), true)
     let stored = await library()
     assert.deepEqual(stored.collections.map(c => c.name), ['Roof'])
     const roof = stored.collections[0].id
@@ -613,18 +646,20 @@ async function collectionsFlow(name, options) {
 
     // A name already used is explained, and nothing is created.
     await newCollection('  roof ')
-    await keepSection.getByRole('alert').filter({ hasText: 'already have a collection' }).waitFor()
+    await notes.getByRole('alert').filter({ hasText: 'already have a collection' }).waitFor()
     assert.equal((await library()).collections.length, 1)
-    await keepSection.getByLabel('Collection name').press('Escape')
+    await notes.getByLabel('Collection name').press('Escape')
 
     // Put the other color in Roof, then give it a collection of its own and take it out of Roof.
+    await showDisclosure(page, 'Library')
     await tap(page, page.getByRole('button', { name: 'Open saved color #4F7A3A', exact: true }), touch)
-    await keepSection.getByRole('checkbox', { name: 'Roof', exact: true }).check()
+    await showDisclosure(page, 'Notes and collections')
+    await notes.getByRole('checkbox', { name: 'Roof', exact: true }).check()
     assert.deepEqual((await library()).colors.find(c => c.hex === '#4F7A3A').collectionIds, [roof])
     await newCollection('Walls')
-    await keepSection.getByRole('checkbox', { name: 'Walls', exact: true }).waitFor()
-    await keepSection.getByRole('checkbox', { name: 'Roof', exact: true }).uncheck()
-    await keepSection.scrollIntoViewIfNeeded()
+    await notes.getByRole('checkbox', { name: 'Walls', exact: true }).waitFor()
+    await notes.getByRole('checkbox', { name: 'Roof', exact: true }).uncheck()
+    await notes.scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(artifacts, `${name}-collections-picker.png`), fullPage: true })
     stored = await library()
     const walls = stored.collections.find(c => c.name === 'Walls').id
@@ -633,6 +668,7 @@ async function collectionsFlow(name, options) {
 
     // Filtering the saved strip, and the choices survive a reload.
     await page.reload({ waitUntil: 'networkidle' })
+    await showDisclosure(page, 'Library')
     assert.equal(await chips().count(), 2)
     await filters.getByRole('button', { name: /^Roof/ }).click()
     assert.deepEqual(await chips().evaluateAll(list => list.map(el => el.getAttribute('aria-label'))), ['Open saved color #C45C3E'])
@@ -668,7 +704,7 @@ async function collectionsFlow(name, options) {
 
 async function backupFlow(name, options) {
   const touch = !!options.hasTouch
-  const keepSection = page => page.getByRole('region', { name: 'Keep this color', exact: true })
+  const keepSection = page => page.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Notes and collections$/ }) })
   const library = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
   const chips = page => page.getByRole('button', { name: /^Open saved color #/ })
   const backupInput = page => page.getByLabel('Backup file', { exact: true })
@@ -698,6 +734,7 @@ async function backupFlow(name, options) {
     // A library with two colors, a note, a collection, recipes and threads.
     await typeColor(first.page, '#4F7A3A', true)
     await saveAndRead(first.page, touch, '#4F7A3A')
+    await showDisclosure(first.page, 'Notes and collections')
     await keepSection(first.page).getByLabel('Note').fill('Leaves, second pass')
     await keepSection(first.page).getByLabel('Note').blur()
     await keepSection(first.page).getByText('Note saved.').waitFor()
@@ -711,6 +748,7 @@ async function backupFlow(name, options) {
     assert.equal(original.colors.length, 2)
 
     // Export: a real download whose contents are exactly what is saved.
+    await showDisclosure(first.page, 'Library')
     const download = first.page.waitForEvent('download')
     await tap(first.page, first.page.getByRole('button', { name: 'Download a backup', exact: true }), touch)
     const file = await download
@@ -726,6 +764,7 @@ async function backupFlow(name, options) {
   const second = await open()
   const { page } = second
   try {
+    await showDisclosure(page, 'Library')
     // A browser with nothing saved can restore, and cannot back up nothing.
     assert.equal(await chips(page).count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Download a backup', exact: true }).count(), 0)
@@ -758,13 +797,16 @@ async function backupFlow(name, options) {
     assert.deepEqual(await library(page), original)
     assert.equal(await chips(page).count(), 2)
     await page.getByRole('group', { name: 'Show collection', exact: true }).getByRole('button', { name: /^Roof 1/ }).waitFor()
+    await showDisclosure(page, 'Library')
     await tap(page, page.getByRole('button', { name: 'Open saved color #4F7A3A', exact: true }), touch)
+    await showDisclosure(page, 'Notes and collections')
     assert.equal(await keepSection(page).getByLabel('Note').inputValue(), 'Leaves, second pass')
     assert.equal(await keepSection(page).getByRole('checkbox', { name: 'Roof', exact: true }).isChecked(), true)
     const entry = original.colors.find(color => color.hex === '#4F7A3A')
     assert.deepEqual((await waitForRecipe(page, '#4F7A3A')).predicted, entry.attachments.paint.recipe.predictedHex)
     await page.getByRole('region', { name: 'Thread', exact: true }).getByText(`DMC ${entry.attachments.thread.number}`, { exact: true }).waitFor()
 
+    await showDisclosure(page, 'Library')
     // The same file again changes nothing.
     await backupInput(page).setInputFiles(backupPath)
     await restoreStatus(page).filter({ hasText: 'Everything in that file is already saved here. Nothing changed.' }).waitFor()
@@ -791,6 +833,7 @@ async function backupFlow(name, options) {
     // When saved data can't be read, restoring is off, so it can't overwrite it.
     await page.evaluate(key => localStorage.setItem(key, '{damaged'), savedKey)
     await page.reload({ waitUntil: 'networkidle' })
+    await showDisclosure(page, 'Library')
     await page.getByRole('alert').filter({ hasText: 'Saved colors couldn’t be read' }).waitFor()
     assert.ok(await page.getByRole('button', { name: 'Restore from a backup…', exact: true }).isDisabled())
     assert.equal(await page.evaluate(key => localStorage.getItem(key), savedKey), '{damaged')

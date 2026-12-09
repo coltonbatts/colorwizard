@@ -9,7 +9,9 @@
     "still": "remotion still src/index.ts ThreePrimaries out/last.png --frame=167",
     "typecheck": "tsc --noEmit",
     "encode": "sh encode.sh",
-    "build": "npm run render && npm run encode"
+    "build": "npm run render && npm run encode",
+    "render:ink": "remotion render src/index.ts PrimariesInk out/primaries-ink.mp4 --codec=h264 --crf=16",
+    "build:ink": "npm run render:ink && sh encode.sh out/primaries-ink.mp4 out/web-primaries-ink"
   },
   "dependencies": {
     "@remotion/cli": "4.0.484",

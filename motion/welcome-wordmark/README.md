@@ -23,5 +23,12 @@ three files the page loads into `out/web/`. Review them on the page before copyi
   solids overlap on the paper or resting letters come within 6 px of each other.
 - **Encoding matters.** Remotion writes full-range video, and browsers show it blown out, so a pale
   box appears where the clip meets the page. `encode.sh` converts both files to limited-range BT.709.
+- **Candidate: "The Primaries Make the Ink" (`PrimariesInk.tsx`, 2026-12-08, not approved yet).**
+  `npm run build:ink` renders it and encodes into `out/web-primaries-ink/`. Its palette is
+  `src/primariesInk.json` (mixed with the app's spectral.js; `lib/brand/primariesInk.test.ts` re-mixes
+  it and checks the ink limits and the ΔE00 ≥ 12 spacing), and the mark's geometry is
+  `src/primariesMark.json`. Its `checkFrame` also allows stacking (overlapping tiles must differ in
+  height by at least one tile) and its `checkTiming` fails the render if two shapes start or stop on
+  the same frame. Nothing in `public/videos/` comes from it until the owner approves.
 - **Renders are not byte-identical.** Re-rendering the same source gives frames within about 47–50 dB
   PSNR of the committed files (encoder noise, not visible).

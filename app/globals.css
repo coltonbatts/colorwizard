@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'Jacquard 12';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/jacquard-12-latin.woff2') format('woff2');
+}
+
 :root {
   --paper-shell: #f5f0e8;
   --paper: #f2f0e9;

@@ -10,6 +10,7 @@ import '@fontsource/eb-garamond/400.css'
 import '@fontsource/eb-garamond/400-italic.css'
 import '@fontsource/eb-garamond/500.css'
 import '@fontsource/eb-garamond/600.css'
+import '@fontsource/eb-garamond/800.css'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/500.css'
 import '@fontsource/jetbrains-mono/600.css'
@@ -57,7 +58,7 @@ export const metadata: Metadata = {
     creator: '@theColtonBatts',
   },
   icons: {
-    icon: '/favicon.png',
+    icon: { url: '/favicon.svg', type: 'image/svg+xml' },
   },
 }
 

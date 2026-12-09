@@ -1,0 +1,20 @@
+{
+  "about": "Palette for PrimariesInk.tsx (option A, chosen by the owner 2026-12-08; red and blue nudged under 3 dE00 so the ink clears L* 25 and the red its hue limit with margin). Primaries are inputs; every other colour is a spectral.js 3.0.0 mix (the app's mixer) and is checked by lib/brand/primariesInk.test.ts. Overlaps mix equal parts; the heart is the ink ratio. Search and table: output/primaries-ink/ink-table.md.",
+  "primaries": {
+    "red": "#ff2736",
+    "yellow": "#f5e501",
+    "blue": "#003962"
+  },
+  "inkRatio": {
+    "red": 3,
+    "yellow": 1,
+    "blue": 5
+  },
+  "mixes": {
+    "orange": "#FF6228",
+    "green": "#39A93B",
+    "violet": "#423644",
+    "ink": "#323C42"
+  },
+  "paper": "#f5f0e8"
+}
