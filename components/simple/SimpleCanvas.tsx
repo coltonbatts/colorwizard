@@ -15,7 +15,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rgbToHex } from '@/lib/color/conversions'
-import { linearToSRGB, getRelativeLuminance } from '@/lib/valueScale'
+import { squintPixels, SQUINT_MAX_SIDE } from '@/lib/paint/squint'
+import { getPerceptualValue, getRelativeLuminance, linearToSRGB } from '@/lib/valueScale'
 import type { ImageCrop } from '@/lib/paint/canvasSetup'
 import styles from './simple.module.css'
 
@@ -95,6 +96,8 @@ interface SimpleCanvasProps {
   /** Overlay controls, drawn in the stage's corner */
   children?: ReactNode
   valueView: boolean
+  /** Show the picture as if squinting: detail melted into big masses. Ignored while `display` or `renderDisplay` is set. */
+  squint?: boolean
   point: SamplePoint | null
   /** Optional bright studio stage (used by Thread Studio) with light controls and archival mat framing. */
   lightStage?: boolean
@@ -141,6 +144,8 @@ const PRECISE_SAMPLE_RADIUS = 0
 const LOUPE_SIZE = 136
 const LOUPE_SPAN = 17
 const LOUPE_GAP = 20
+const VALUE_TAG_WIDTH = 84
+const VALUE_TAG_HEIGHT = 26
 const MAX_SCALE = 64
 const CRISP_SCALE = 4
 const DRAG_THRESHOLD_MOUSE = 4
@@ -187,6 +192,22 @@ function buildValueCanvas(source: HTMLCanvasElement, pixels: ImageData) {
   return canvas
 }
 
+/** A small, softened copy of the picture, drawn scaled up while squinting. */
+function buildSquintCanvas(source: HTMLCanvasElement) {
+  const scale = Math.min(1, SQUINT_MAX_SIDE / Math.max(source.width, source.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(source.width * scale))
+  canvas.height = Math.max(1, Math.round(source.height * scale))
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return source
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  image.data.set(squintPixels(image.data, canvas.width, canvas.height))
+  ctx.putImageData(image, 0, 0)
+  return canvas
+}
+
 /** A gray copy of any canvas, by luminance (the source's is cached separately). */
 function valueCanvasOf(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
@@ -208,6 +229,7 @@ export default function SimpleCanvas({
   label = PICTURE_LABEL,
   children,
   valueView,
+  squint = false,
   point,
   lightStage = false,
   focusRegion = null,
@@ -252,8 +274,14 @@ export default function SimpleCanvas({
   }, [pixels, source])
 
   const displayValue = useMemo(() => (!renderDisplay && display && valueView ? valueCanvasOf(display) : null), [display, renderDisplay, valueView])
+  const squinting = squint && !display && !renderDisplay
+  const squintCanvas = useMemo(() => {
+    if (!squinting) return null
+    const soft = buildSquintCanvas(source)
+    return valueView ? valueCanvasOf(soft) : soft
+  }, [source, squinting, valueView])
   /** What the stage actually draws when `renderDisplay` is not active. */
-  const drawable = display ? (displayValue ?? display) : valueView ? getValueCanvas() : source
+  const drawable = display ? (displayValue ?? display) : squintCanvas ?? (valueView ? getValueCanvas() : source)
 
   useEffect(() => {
     const frame = frameRef.current
@@ -574,7 +602,7 @@ export default function SimpleCanvas({
           getValueSource: getValueCanvas,
         })
       } else {
-        ctx.imageSmoothingEnabled = view.scale < CRISP_SCALE
+        ctx.imageSmoothingEnabled = squinting || view.scale < CRISP_SCALE
         ctx.imageSmoothingQuality = 'high'
         ctx.drawImage(drawable, view.x, view.y, drawW, drawH)
       }
@@ -642,6 +670,7 @@ export default function SimpleCanvas({
     size,
     source,
     splitActive,
+    squinting,
     valueView,
     view,
     zoomRatio,
@@ -723,9 +752,9 @@ export default function SimpleCanvas({
     return { x, y, ...local, touch }
   }, [source, toLocal])
 
-  const sampleAt = useCallback((at: Hover, deliberate = false) => {
-    if (!pixels) return
-    const { x, y } = at
+  /** The average color of the sample square around a pixel. */
+  const averageAt = useCallback((x: number, y: number) => {
+    if (!pixels) return null
     const radius = sampleRadius
     let r = 0, g = 0, b = 0, count = 0
     for (let dy = -radius; dy <= radius; dy++) {
@@ -740,11 +769,17 @@ export default function SimpleCanvas({
         count++
       }
     }
-    const rgb = { r: Math.round(r / count), g: Math.round(g / count), b: Math.round(b / count) }
+    return { r: Math.round(r / count), g: Math.round(g / count), b: Math.round(b / count) }
+  }, [pixels, sampleRadius, source])
+
+  const sampleAt = useCallback((at: Hover, deliberate = false) => {
+    const { x, y } = at
+    const rgb = averageAt(x, y)
+    if (!rgb) return
     const bounds = deliberate ? canvasRef.current?.getBoundingClientRect() : undefined
     const origin = bounds ? { x: bounds.left + at.localX, y: bounds.top + at.localY } : undefined
-    onSample({ x, y, radius }, { rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() }, origin)
-  }, [onSample, pixels, sampleRadius, source])
+    onSample({ x, y, radius: sampleRadius }, { rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() }, origin)
+  }, [averageAt, onSample, sampleRadius])
 
   // Scroll wheel, Magic Mouse, and trackpad pinch (which arrives as ctrl+wheel) all zoom.
   useEffect(() => {
@@ -1017,7 +1052,13 @@ export default function SimpleCanvas({
 
   // Nearest-neighbour magnification: the loupe shows real pixels, never smoothed guesses.
   const loupeCell = LOUPE_SIZE / LOUPE_SPAN
-  const showLoupe = !display && !renderDisplay && !!hover && (hover.touch || view.scale < loupeCell)
+  const readsPicture = !display && !renderDisplay && !squinting && !!hover
+  const showLoupe = readsPicture && (hover.touch || view.scale < loupeCell)
+  /** The value (0–10) of what a click here would sample. Follows the pointer, with or without the loupe. */
+  const hoverValue = useMemo(() => {
+    const rgb = readsPicture && hover ? averageAt(hover.x, hover.y) : null
+    return rgb ? (getPerceptualValue(rgb.r, rgb.g, rgb.b) * 10).toFixed(1) : null
+  }, [averageAt, hover, readsPicture])
 
   useEffect(() => {
     const loupe = loupeRef.current
@@ -1053,7 +1094,15 @@ export default function SimpleCanvas({
   }, [getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, valueView])
 
   const loupePosition = useMemo(() => {
-    if (!hover || !showLoupe) return null
+    if (!hover || !readsPicture) return null
+    if (!showLoupe) {
+      // Zoomed in far enough to see the pixels: just the value, beside the pointer.
+      const right = hover.localX + LOUPE_GAP + VALUE_TAG_WIDTH <= size.width
+      return {
+        left: right ? hover.localX + LOUPE_GAP : hover.localX - LOUPE_GAP - VALUE_TAG_WIDTH,
+        top: Math.max(0, hover.localY - LOUPE_GAP - VALUE_TAG_HEIGHT),
+      }
+    }
     if (hover.touch) {
       return {
         left: Math.min(Math.max(0, hover.localX - LOUPE_SIZE / 2), size.width - LOUPE_SIZE),
@@ -1066,7 +1115,7 @@ export default function SimpleCanvas({
       left: right ? hover.localX + LOUPE_GAP : hover.localX - LOUPE_GAP - LOUPE_SIZE,
       top: above ? hover.localY - LOUPE_GAP - LOUPE_SIZE : hover.localY + LOUPE_GAP,
     }
-  }, [hover, showLoupe, size])
+  }, [hover, readsPicture, showLoupe, size])
 
   const zoomPercent = fitView.scale > 0 ? Math.round(zoomRatio * 100) : 100
 
@@ -1202,12 +1251,17 @@ export default function SimpleCanvas({
       )}
 
       {loupePosition && (
-        <canvas
-          ref={loupeRef}
-          className={styles.loupe}
-          style={{ width: LOUPE_SIZE, height: LOUPE_SIZE, left: loupePosition.left, top: loupePosition.top }}
-          aria-hidden="true"
-        />
+        <div className={styles.loupeWrap} style={loupePosition} aria-hidden="true">
+          {showLoupe && <canvas ref={loupeRef} className={styles.loupe} style={{ width: LOUPE_SIZE, height: LOUPE_SIZE }} />}
+          {hoverValue && (
+            <span
+              className={`${styles.valueTag} ${showLoupe ? styles.valueTagOnLoupe : ''}`}
+              style={{ width: VALUE_TAG_WIDTH, height: VALUE_TAG_HEIGHT }}
+            >
+              Value <b>{hoverValue}</b>
+            </span>
+          )}
+        </div>
       )}
       {children}
       <div className={styles.zoomControls}>

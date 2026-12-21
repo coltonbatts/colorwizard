@@ -23,7 +23,7 @@ import { differenceCiede2000 } from 'culori';
 import { SpectralRecipe, MixInput, getMatchQuality00, Pigment } from '../spectral/types';
 import { getPaints, paintToPigment } from './catalog';
 import { generatePainterlyMixingSteps } from './mixingWorkflow';
-import { findPaintableParts } from './parts';
+import { findPaintableParts, roundToLongParts } from './parts';
 
 /**
  * Solver configuration.
@@ -37,6 +37,9 @@ const CONFIG = {
     THREE_PIGMENT_THRESHOLD: 0.3,
     /** Largest total number of parts in a paintable recipe */
     MAX_PARTS: 16,
+    /** With alwaysParts: longer ratios to try when nothing up to MAX_PARTS fits, and the last resort */
+    MAX_LONG_PARTS: 24,
+    LAST_RESORT_PARTS: 60,
     /** How much ΔE-OK rounding to whole parts may add over the unrounded optimum */
     MAX_ROUNDING_COST: 1,
     /** A 4th pigment must improve on the best 3-pigment recipe by at least this much ΔE-OK */
@@ -135,6 +138,13 @@ export interface SolveOptions {
 
     /** Only include paints with these pigment IDs (requires useCatalog: true) */
     paintIds?: string[];
+
+    /**
+     * Always answer in whole parts: when no ratio of up to 16 parts stays within the rounding
+     * budget, use a longer one (usually 18 to 24 parts) instead of unrounded percentages. Every
+     * error, swatch and match quality is then that recipe's, so any extra miss is reported.
+     */
+    alwaysParts?: boolean;
 
     /**
      * Optional out-parameter. When provided, the solver records what it did
@@ -347,14 +357,24 @@ export async function solveRecipe(
     // recipe as printed, not of the unrounded optimum.
     const unroundedError = best.error;
     const unroundedError00 = differenceCiede2000()(best.hex, targetHex);
-    const wholeParts = findPaintableParts(
+    let wholeParts = findPaintableParts(
         filteredPalette.map((pigment) => pigment.id),
         targetColor,
         unroundedError,
         { maxTotalParts: CONFIG.MAX_PARTS, maxCost: CONFIG.MAX_ROUNDING_COST }
     );
+    if (!wholeParts.withinBudget && options?.alwaysParts) {
+        const longer = roundToLongParts(best.inputs, targetColor, targetHex, unroundedError, {
+            minTotalParts: CONFIG.MAX_PARTS + 1,
+            maxTotalParts: CONFIG.MAX_LONG_PARTS,
+            lastResortTotalParts: CONFIG.LAST_RESORT_PARTS,
+            maxCost: CONFIG.MAX_ROUNDING_COST,
+        });
+        if (longer && (longer.withinBudget || longer.error < wholeParts.error)) wholeParts = longer;
+    }
     const partsById = new Map<string, number>();
-    if (wholeParts.withinBudget) {
+    const useParts = wholeParts.withinBudget || options?.alwaysParts === true;
+    if (useParts) {
         const inputs = wholeParts.parts.map((part) => ({ pigmentId: part.pigmentId, weight: part.parts }));
         best = { inputs, hex: mixPigmentsSync(inputs).hex, error: wholeParts.error };
         for (const part of wholeParts.parts) partsById.set(part.pigmentId, part.parts);
@@ -387,10 +407,10 @@ export async function solveRecipe(
         predictedHex: best.hex,
         error: best.error,
         error00,
-        paintable: wholeParts.withinBudget,
+        paintable: useParts,
         unroundedError,
         unroundedError00,
-        ...(wholeParts.withinBudget ? { totalParts: wholeParts.totalParts } : {}),
+        ...(useParts ? { totalParts: wholeParts.totalParts } : {}),
         matchQuality: getMatchQuality00(error00),
         steps: generateSteps(ingredients, targetLightness, targetHex),
     };

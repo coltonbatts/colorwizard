@@ -43,8 +43,9 @@ export interface SpectralRecipe {
     /** Total whole parts across ingredients, when the recipe is paintable */
     totalParts?: number;
     /**
-     * True when ingredients are whole parts (at most 12) within the rounding budget
-     * of the unrounded optimum. False means only the unrounded percentages are available.
+     * True when ingredients are whole parts within the rounding budget of the unrounded
+     * optimum (at most 16 parts), or any whole-part ratio when solved with `alwaysParts`.
+     * False means only the unrounded percentages are available.
      */
     paintable?: boolean;
     /** OKLab error of the unrounded optimum, before rounding to whole parts */
