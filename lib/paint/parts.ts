@@ -5,9 +5,12 @@
  * Requires spectral.js to be loaded and the recipe's pigments to be cached
  * (both are true right after solveRecipe has run).
  */
+import { differenceCiede2000 } from 'culori';
 import { deltaESync, getPigmentColorSync, getSpectralSync, mixPigmentsSync } from '../spectral/adapter';
 import type { MixInput } from '../spectral/types';
 import type { Color as SpectralColor } from 'spectral.js';
+
+const ciede2000 = differenceCiede2000();
 
 export interface PartsOptions {
     /** Largest total number of parts to consider */
@@ -174,6 +177,68 @@ export function findPaintableParts(
 
     if (!fallback) throw new Error('No whole-part recipe could be built');
     return fallback;
+}
+
+export interface LongPartsOptions {
+    /** Smallest and largest totals to try first; of those within maxCost, the lowest CIEDE2000 wins */
+    minTotalParts: number;
+    maxTotalParts: number;
+    /** When none of those is within maxCost, keep going up to this total and take the first that is */
+    lastResortTotalParts: number;
+    /** Extra OKLab ΔE (×100) the rounding may add over the unrounded recipe */
+    maxCost: number;
+}
+
+/**
+ * Longer whole-part ratios for a recipe that has no short one. A pale tint needs a pigment at
+ * less than 1 part in 16, so it only works with more white. Keeps the recipe's own pigments and
+ * tries only the splits next to its unrounded weights, which stays fast at any total.
+ * Returns the closest one found, flagged withinBudget: false, when nothing fits.
+ */
+export function roundToLongParts(
+    inputs: MixInput[],
+    targetColor: SpectralColor,
+    targetHex: string,
+    unroundedError: number,
+    { minTotalParts, maxTotalParts, lastResortTotalParts, maxCost }: LongPartsOptions
+): PartsRecipe | null {
+    const ingredients = inputs.filter((input) => input.weight > 0);
+    const weight = ingredients.reduce((sum, input) => sum + input.weight, 0);
+    let best: PartsRecipe | null = null;
+    let best00 = Infinity;
+
+    for (let total = Math.max(minTotalParts, ingredients.length); total <= lastResortTotalParts; total++) {
+        if (total > maxTotalParts && best?.withinBudget) break;
+        for (const split of splitsNear(ingredients.map((input) => (input.weight / weight) * total), total)) {
+            const mix = ingredients.map((input, i) => ({ pigmentId: input.pigmentId, weight: split[i] }));
+            const mixed = mixPigmentsSync(mix);
+            const error = deltaESync(mixed.spectralColor, targetColor);
+            const error00 = ciede2000(mixed.hex, targetHex);
+            const withinBudget = error - unroundedError <= maxCost;
+            if (best && (best.withinBudget !== withinBudget ? best.withinBudget : error00 >= best00)) continue;
+            best00 = error00;
+            best = {
+                parts: mix.map((m) => ({ pigmentId: m.pigmentId, parts: m.weight })),
+                totalParts: total,
+                error,
+                cost: error - unroundedError,
+                withinBudget,
+            };
+        }
+    }
+    return best;
+}
+
+/** Positive whole splits of `total` with every share but the last within about a part of `ideal`. */
+function* splitsNear(ideal: number[], total: number): Generator<number[]> {
+    if (ideal.length === 1) {
+        if (total >= 1) yield [total];
+        return;
+    }
+    const floor = Math.floor(ideal[0]);
+    for (let first = Math.max(1, floor - 1); first <= floor + 2; first++) {
+        for (const rest of splitsNear(ideal.slice(1), total - first)) yield [first, ...rest];
+    }
 }
 
 function pigmentSubsets(items: string[], size: number): string[][] {

@@ -128,6 +128,27 @@ describe('solveRecipe pigment accuracy', () => {
         expect(recipe.error - recipe.unroundedError!).toBeLessThanOrEqual(1)
     })
 
+    it('gives a longer whole-part ratio with alwaysParts when no short one fits', async () => {
+        // No ratio of up to 16 parts is within the rounding budget for this pale cream.
+        const percentages = await solveRecipe('#DAC49F')
+        expect(percentages.paintable).toBe(false)
+
+        const recipe = await solveRecipe('#DAC49F', { alwaysParts: true })
+        expect(recipe.paintable).toBe(true)
+        expect(recipe.totalParts).toBeGreaterThan(16)
+        expect(recipe.totalParts).toBeLessThanOrEqual(24)
+        expect(recipe.ingredients.every((i) => Number.isInteger(i.parts) && i.parts! >= 1)).toBe(true)
+        expect(recipe.ingredients.reduce((sum, i) => sum + i.parts!, 0)).toBe(recipe.totalParts)
+        expect(recipe.unroundedError00).toBeCloseTo(percentages.error00!, 6)
+        // Within the same rounding budget as a short ratio, so it never turns a match into a miss.
+        expect(recipe.error - percentages.error).toBeLessThanOrEqual(1)
+        expect(recipe.matchQuality).not.toBe('Poor')
+    })
+
+    it('changes nothing with alwaysParts when a clean ratio exists', async () => {
+        expect(await solveRecipe('#5A8FB8', { alwaysParts: true })).toEqual(await solveRecipe('#5A8FB8'))
+    })
+
     it('stays on the six-color default palette and does not pull in Raw Umber', async () => {
         const recipe = await solveRecipe('#6b4a2f');
 

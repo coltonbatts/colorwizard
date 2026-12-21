@@ -21,6 +21,7 @@ import { formatThreadShare } from '@/lib/dmc/map/mapFit'
 import ColorEntry from './ColorEntry'
 import type { Arrival } from './ColorReadout'
 import { usePaintPalette } from './PaintPalette'
+import HoldButton from './HoldButton'
 import LibraryTools from './LibraryTools'
 import { useProcessDisplay, useProcessStages } from './useProcess'
 import SavedStrip from './SavedStrip'
@@ -98,6 +99,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const [selectedPile, setSelectedPile] = useState<number | null>(null)
   const [markMisses, setMarkMisses] = useState(true)
   const [peek, setPeek] = useState(false)
+  const [squint, setSquint] = useState(false)
   const [compareSplit, setCompareSplit] = useState<number | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -403,7 +405,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     />
   )
 
-  // Drop or paste a picture anywhere; V for values; P for the plan; hold B for the original; ⌘O to open.
+  // Drop or paste a picture anywhere; V for values; P for the plan; hold B for the original; hold Q to squint; ⌘O to open.
   useEffect(() => {
     const onDragOver = (event: DragEvent) => {
       if (!event.dataTransfer?.types.includes('Files')) return
@@ -453,6 +455,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         setCompareSplit((cur) => (cur === null ? 0.5 : null))
       } else if (event.key.toLowerCase() === 'b') {
         setPeek(true)
+      } else if (event.key.toLowerCase() === 'q') {
+        setSquint(true)
       } else if (event.key === 'Escape') {
         setMarkTool(null)
         setSelectedPile(null)
@@ -472,8 +476,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     }
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'b') setPeek(false)
+      if (event.key.toLowerCase() === 'q') setSquint(false)
     }
-    const onBlur = () => setPeek(false)
+    const onBlur = () => { setPeek(false); setSquint(false) }
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', onDrop)
@@ -662,6 +667,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
                 : undefined
         }
         valueView={valueView}
+        squint={squint}
         lightStage={thread.isThreadSection}
         focusRegion={thread.focusRegion}
         point={canvasSetup.setupOpen || planMode || processMode || thread.isThreadMapActive ? null : point}
@@ -853,34 +859,16 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
                 </button>
               </div>
             )}
-            <button
-              type="button"
-              className={styles.peekButton}
-              aria-pressed={peek}
-              title="Hold to see the original picture (B)"
-              onPointerDown={(event) => {
-                try {
-                  event.currentTarget.setPointerCapture(event.pointerId)
-                } catch {
-                  /* capture only keeps the release inside the button; the hold works without it */
-                }
-                setPeek(true)
-              }}
-              onPointerUp={() => setPeek(false)}
-              onPointerCancel={() => setPeek(false)}
-              onKeyDown={(event) => {
-                if (event.key === ' ' || event.key === 'Enter') {
-                  event.preventDefault()
-                  setPeek(true)
-                }
-              }}
-              onKeyUp={(event) => {
-                if (event.key === ' ' || event.key === 'Enter') setPeek(false)
-              }}
-              onBlur={() => setPeek(false)}
-            >
+            <HoldButton held={peek} onHold={setPeek} title="Hold to see the original picture (B)">
               {peek ? 'Original' : 'Hold for original'}
-            </button>
+            </HoldButton>
+          </div>
+        )}
+        {!planMode && !processMode && !thread.isThreadMapActive && (
+          <div className={styles.stageOverlay}>
+            <HoldButton held={squint} onHold={setSquint} title="Hold to squint: detail melts into big shapes (Q)">
+              {squint ? 'Squinting' : 'Hold to squint'}
+            </HoldButton>
           </div>
         )}
       </SimpleCanvas> : (
