@@ -5,7 +5,8 @@
  */
 
 import { hexToRgb } from '@/lib/color/conversions'
-import { srgb8ToOklab } from '@/lib/paint/plan/color'
+import type { ImageOklabLRange } from '@/lib/dmc/types'
+import { oklabToSrgb8, srgb8ToOklab } from '@/lib/paint/plan/color'
 import { linearToSRGB, sRGBToLinear } from '@/lib/valueScale'
 import type { RGB } from './brush'
 import type { ColorCorrection, Piece } from './piece'
@@ -57,6 +58,21 @@ export function correctColor(rgb: RGB, correction: ColorCorrection | null): RGB 
     return Math.round(linearToSRGB(to + (sRGBToLinear(rgb[channel]) - from) * scale) * 255)
   }
   return { r: correct('r'), g: correct('g'), b: correct('b') }
+}
+
+/**
+ * The picture's lightness range as corrected colors see it, so a corrected sample is placed fairly
+ * in it. Each end is corrected as a neutral gray, which avoids reading the picture again.
+ */
+export function correctLightnessRange(range: ImageOklabLRange, correction: ColorCorrection | null): ImageOklabLRange {
+  if (!correction) return range
+  const correctEnd = (L: number) => {
+    const [r, g, b] = oklabToSrgb8(L, 0, 0)
+    return lightness(correctColor({ r, g, b }, correction))
+  }
+  const corrected = { min: correctEnd(range.min), max: correctEnd(range.max) }
+  // Two ends that clip to the same lightness would leave nothing to compare with.
+  return corrected.min < corrected.max ? corrected : range
 }
 
 /** Marks the fabric. A black already marked stays, unless it isn't darker than the new fabric. */

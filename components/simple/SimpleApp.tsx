@@ -15,7 +15,7 @@ import WelcomeWizard from './WelcomeWizard'
 import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { brushRadius, DEFAULT_BRUSH, loadBrush, storeBrush, type ThreadBrush } from '@/lib/dmc/piece/brush'
-import { blackProblem, clearBlack, clearFabric, correctColor, fabricProblem, setCorrectionOn, tapBlack, tapFabric } from '@/lib/dmc/piece/correction'
+import { blackProblem, clearBlack, clearFabric, correctColor, correctLightnessRange, fabricProblem, setCorrectionOn, tapBlack, tapFabric } from '@/lib/dmc/piece/correction'
 import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
@@ -189,6 +189,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   }, [])
 
   const imageValue = useMemo(() => computeImageValueContextFromCanvas(source), [source])
+  const threadImageValue = useMemo(
+    () => imageValue && { ...imageValue, oklabLRange: correctLightnessRange(imageValue.oklabLRange, correction) },
+    [correction, imageValue],
+  )
   const planState = usePicturePlan(canvasSetup.paintingSource, planMode, budget, pigments)
   const plan = planState.result
 
@@ -259,6 +263,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     armTap(null)
     setThreadTab(next)
   }, [armTap, setThreadTab])
+
+  // The phone's tabs share one scroller, so each would otherwise open where the last one was left.
+  const threadScrollRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { threadScrollRef.current?.scrollTo(0, 0) }, [thread.threadTab])
 
   const enterSection = useCallback((next: AppSection) => {
     armTap(null)
@@ -668,7 +676,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const threadStudioProps = {
     source,
     pictureName,
-    imageValue,
+    imageValue: threadImageValue,
     color: threadColor,
     corrected,
     savedColor: lib.savedColor,
@@ -1040,7 +1048,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
           </div>
           {notices}
           {pieceNotice}
-          <div className={styles.threadScroll}>
+          <div ref={threadScrollRef} className={styles.threadScroll}>
             {thread.threadTab === 'match' ? (
               <>
                 {source && <MatchTools {...matchTools} />}

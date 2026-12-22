@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { srgb8ToOklab } from '@/lib/paint/plan/color'
 import type { RGB } from './brush'
 import {
-  BLACK_TARGET, blackProblem, clearBlack, clearFabric, correctColor, FABRIC_TARGET, fabricProblem, setCorrectionOn, tapBlack, tapFabric,
+  BLACK_TARGET, blackProblem, clearBlack, clearFabric, correctColor, correctLightnessRange, FABRIC_TARGET, fabricProblem, setCorrectionOn, tapBlack, tapFabric,
 } from './correction'
 import { emptyPiece } from './piece'
 
@@ -61,6 +62,30 @@ describe('color correction', () => {
     expect(fabricProblem('#FFFF00')).toBe(LIGHTER)
     // Dark enough overall, but its blue is above the fabric's.
     expect(blackProblem('#101060', '#FFFF50')).toBe(DARKER)
+  })
+})
+
+describe('correctLightnessRange', () => {
+  const L = (hex: string) => {
+    const { r, g, b } = rgb(hex)
+    return srgb8ToOklab(r, g, b)[0]
+  }
+  const range = { min: L('#161B13'), max: L('#F2ECE7') }
+
+  it('leaves the range as it is with no correction', () => {
+    expect(correctLightnessRange(range, null)).toBe(range)
+  })
+
+  it('moves the taps’ lightness to the targets’', () => {
+    const corrected = correctLightnessRange(range, { fabric: '#F2ECE7', black: '#161B13' })
+    expect(Math.abs(corrected.min - L(BLACK_TARGET))).toBeLessThan(0.01)
+    expect(Math.abs(corrected.max - L(FABRIC_TARGET))).toBeLessThan(0.01)
+  })
+
+  it('keeps the range valid when the correction would flatten it', () => {
+    // Both ends are brighter than the fabric, so both would clip to white.
+    const bright = { min: 0.95, max: 1 }
+    expect(correctLightnessRange(bright, { fabric: '#909090', black: null })).toBe(bright)
   })
 })
 
