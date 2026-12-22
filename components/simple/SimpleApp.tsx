@@ -409,7 +409,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       return
     }
     if (pieceTap) {
-      // Only a deliberate click answers the tap, and it isn't a sample.
+      // Only a deliberate click, or lifting the finger after aiming, answers the tap. It isn't a sample.
       if (!origin || !piece) return
       const fabric = piece.correction?.fabric
       const problem = pieceTap === 'fabric' ? fabricProblem(picked.hex) : fabric ? blackProblem(picked.hex, fabric) : null
@@ -822,6 +822,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         squint={squint}
         lightStage={thread.isThreadSection}
         focusRegion={thread.focusRegion}
+        clickOnAimEnd={pieceTap !== null}
         discRadius={thread.isThreadSection && !thread.isThreadMapActive ? brushRadius(brush, source.width, source.height) : null}
         point={canvasSetup.setupOpen || planMode || processMode || thread.isThreadMapActive ? null : point}
         onSample={handleSample}

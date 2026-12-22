@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyPiece, recordSpot, type Piece } from './piece'
-import { copyPiece, emptyPieceStore, loadPieces, parsePieces, PIECES_KEY, savePiece, storePieces } from './storage'
+import { emptyPiece, recordSpot, relabelSpot, removeSpot, type Piece } from './piece'
+import { copyPiece, emptyPieceStore, joinPieces, loadPieces, parsePieces, PIECES_KEY, savePiece, storePieces } from './storage'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 
@@ -151,6 +151,36 @@ describe('piece storage', () => {
     savePiece(storage, { ...piece('A'), updatedAt: 9 })
     expect(loadPieces(storage).pieces.map(p => p.pictureKey).sort()).toEqual(['A', 'B'])
     expect(loadPieces(storage).pieces.find(p => p.pictureKey === 'A')?.updatedAt).toBe(9)
+  })
+
+  describe('joining two changed copies of a piece', () => {
+    const blue = { number: '825', name: 'Blue Dark', hex: '#47759E', colorConfidence: 'measured' as const }
+    const at = (id: string) => ({ id, x: 0.5, y: 0.5, hex: '#A34628', at: 5 })
+    const base = recordSpot(recordSpot(emptyPiece('A', 'Poppies', 1), red, at('a')), red, at('b'))
+    const spots = (from: Piece) => from.threads.flatMap(thread => thread.spots.map(spot => `${thread.number}:${spot.id}`))
+
+    it('keeps the spots added on either side', () => {
+      const joined = joinPieces(base, recordSpot(base, red, at('mine')), recordSpot(base, blue, at('theirs')))
+      expect(spots(joined)).toEqual(['304:a', '304:b', '304:mine', '825:theirs'])
+      expect(joinPieces(null, recordSpot(emptyPiece('A', 'P', 1), red, at('m')), base).threads[0].spots.map(s => s.id)).toEqual(['m', 'a', 'b'])
+    })
+
+    it('drops a spot one side removed, unless the other side changed it', () => {
+      expect(spots(joinPieces(base, removeSpot(base, 'a', 9), base))).toEqual(['304:b'])
+      expect(spots(joinPieces(base, base, removeSpot(base, 'a', 9)))).toEqual(['304:b'])
+      expect(spots(joinPieces(base, removeSpot(base, 'a', 9), relabelSpot(base, 'a', 'Hair', 9)))).toEqual(['304:b', '304:a'])
+    })
+
+    it('takes a label or correction from the side that changed it, and mine when both did', () => {
+      const label = (from: Piece) => from.threads[0].spots.find(spot => spot.id === 'a')?.label
+      expect(label(joinPieces(base, base, relabelSpot(base, 'a', 'Hair', 9)))).toBe('Hair')
+      expect(label(joinPieces(base, relabelSpot(base, 'a', 'Bull', 9), relabelSpot(base, 'a', 'Hair', 9)))).toBe('Bull')
+
+      const corrected = (fabric: string) => ({ ...base, correction: { fabric, black: null }, correctionOn: true })
+      expect(joinPieces(base, base, corrected('#F0E8D8'))).toMatchObject({ correction: { fabric: '#F0E8D8' }, correctionOn: true })
+      expect(joinPieces(null, base, corrected('#F0E8D8')).correction?.fabric).toBe('#F0E8D8')
+      expect(joinPieces(base, corrected('#EEEEEE'), corrected('#F0E8D8')).correction?.fabric).toBe('#EEEEEE')
+    })
   })
 
   it('copies a piece to a new picture and leaves the first alone', () => {

@@ -61,7 +61,7 @@ describe('PieceNotice', () => {
 
   it('says when the piece is not being saved', () => {
     expect(render('saved')).toBe('')
-    expect(render('session')).toContain('This picture can’t be recognized later, so its threads last until you close the page.')
+    expect(render('session')).toContain('This picture can’t be recognized later, so its threads last until you open another picture or close the page.')
     expect(render('failed')).toContain('Couldn’t save this piece on this device. It’s still here until you close the page.')
     expect(render('unreadable')).toContain('Saved pieces couldn’t be read. Saving is off, and what was there has been kept.')
     expect(render('failed')).toContain('role="status"')

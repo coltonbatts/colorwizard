@@ -109,6 +109,76 @@ describe('the open piece', () => {
     expect(storage.setItem).not.toHaveBeenCalled()
   })
 
+  it('reports data found unreadable while writing as unreadable, and keeps the change', () => {
+    const session = open()
+    session.update(addSpot('a'))
+    storage.getItem.mockReturnValue('damaged')
+    storage.setItem.mockClear()
+    session.update(addSpot('b'))
+    expect(session.getState().saveState).toBe('unreadable')
+    expect(spotIds(session.getState().piece)).toEqual(['a', 'b'])
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
+  describe('leaving a picture whose piece is not saved', () => {
+    it('keeps the change for when it opens again, and saves it once storage works', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      const working = storage.setItem.getMockImplementation()!
+      storage.setItem.mockImplementation(full)
+      session.update(addSpot('b'))
+      session.openFor('B', 'Bull')
+      expect(session.getState()).toMatchObject({ piece: { pictureKey: 'B', threads: [] }, saveState: 'saved' })
+
+      session.openFor('A', 'Poppies')
+      expect(session.getState()).toMatchObject({ saveState: 'failed', canUndo: false })
+      expect(spotIds(session.getState().piece)).toEqual(['a', 'b'])
+
+      storage.setItem.mockImplementation(working)
+      session.openFor('B', 'Bull')
+      session.openFor('A', 'Poppies')
+      expect(session.getState().saveState).toBe('saved')
+      expect(spotIds(stored('A'))).toEqual(['a', 'b'])
+
+      // Nothing is held back any more: what is stored is what opens.
+      savePiece(storage, emptyPiece('A', 'Poppies', 1))
+      session.openFor('A', 'Poppies')
+      expect(spotIds(session.getState().piece)).toEqual([])
+    })
+
+    it('joins the kept change with a newer copy from another tab', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      storage.setItem.mockImplementationOnce(full)
+      session.update(addSpot('b'))
+      session.openFor('B', 'Bull')
+      savePiece(storage, addSpot('c')(stored('A')!))
+      session.openFor('A', 'Poppies')
+      expect(session.getState().saveState).toBe('saved')
+      expect(spotIds(stored('A'))).toEqual(['a', 'b', 'c'])
+    })
+
+    it('keeps a change made while storage was unreadable, and never writes it', () => {
+      const readable = storage.getItem.getMockImplementation()!
+      storage.getItem.mockReturnValue('damaged')
+      const session = open()
+      session.update(addSpot('a'))
+      session.openFor('B', 'Bull')
+      session.openFor('A', 'Poppies')
+      expect(session.getState().saveState).toBe('unreadable')
+      expect(spotIds(session.getState().piece)).toEqual(['a'])
+
+      storage.getItem.mockImplementation(readable)
+      session.openFor('B', 'Bull')
+      expect(session.getState().saveState).toBe('saved')
+      session.openFor('A', 'Poppies')
+      session.update(addSpot('b'))
+      expect(session.getState().saveState).toBe('unreadable')
+      expect(spotIds(session.getState().piece)).toEqual(['a', 'b'])
+      expect(storage.setItem).not.toHaveBeenCalled()
+    })
+  })
+
   describe('when another tab writes', () => {
     it('reloads the same picture’s piece and clears the history', () => {
       const session = open()
@@ -121,6 +191,27 @@ describe('the open piece', () => {
       expect(spotIds(session.getState().piece)).toEqual(['a', 'b'])
       expect(session.getState().canUndo).toBe(false)
       session.update(addSpot('c'))
+      expect(spotIds(stored('A'))).toEqual(['a', 'b', 'c'])
+    })
+
+    it('joins a newer copy it was never told about instead of writing over it', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      savePiece(storage, addSpot('b')(stored('A')!)) // no storage event reaches this tab
+      session.update(addSpot('c'))
+      expect(spotIds(stored('A'))).toEqual(['a', 'c', 'b'])
+      expect(session.getState().piece).toEqual(stored('A'))
+      expect(session.getState().canUndo).toBe(false)
+    })
+
+    it('joins its own unsaved change with the other tab’s', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      storage.setItem.mockImplementationOnce(full)
+      session.update(addSpot('b'))
+      savePiece(storage, addSpot('c')(stored('A')!))
+      session.storageChanged(PIECES_KEY)
+      expect(session.getState().saveState).toBe('saved')
       expect(spotIds(stored('A'))).toEqual(['a', 'b', 'c'])
     })
 

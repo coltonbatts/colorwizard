@@ -7,7 +7,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { emptyPiece, type Piece } from '@/lib/dmc/piece/piece'
-import { loadPieces, PIECES_KEY, savePiece } from '@/lib/dmc/piece/storage'
+import { joinPieces, loadPieces, PIECES_KEY, savePiece } from '@/lib/dmc/piece/storage'
 
 type PieceStorage = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -25,6 +25,7 @@ export interface PieceState {
 
 const CLOSED: PieceState = { piece: null, saveState: 'saved', canUndo: false }
 
+/** Callers check first that what is stored can be read, so a failure here is a failed write. */
 export function persistPiece(storage: PieceStorage, piece: Piece): 'saved' | 'failed' {
   try {
     savePiece(storage, piece)
@@ -34,12 +35,22 @@ export function persistPiece(storage: PieceStorage, piece: Piece): 'saved' | 'fa
   }
 }
 
+/** A change storage doesn't have, kept so opening another picture doesn't lose it. */
+interface UnsavedPiece {
+  piece: Piece
+  /** The stored copy it was made from. */
+  base: Piece | null
+  /** Made while storage was unreadable, so it must never be written. */
+  neverWrite: boolean
+}
+
 /** The state behind usePiece, without React, so each change builds on the last one made. */
 export function createPieceSession(storage: PieceStorage) {
   let state = CLOSED
   let past: Piece[] = []
-  /** This picture's piece as last seen in storage, to tell another tab's change from our own. */
-  let stored: string | null = null
+  /** This picture's piece as this tab last saw it in storage, to notice another tab's change. */
+  let base: Piece | null = null
+  const unsaved = new Map<string, UnsavedPiece>()
   const listeners = new Set<() => void>()
 
   const show = (piece: Piece | null, saveState: PieceSaveState) => {
@@ -47,14 +58,44 @@ export function createPieceSession(storage: PieceStorage) {
     listeners.forEach((listener) => listener())
   }
 
-  const keep = (piece: Piece) => {
-    if (state.saveState === 'session' || state.saveState === 'unreadable') {
-      show(piece, state.saveState)
+  /** The stored copy of a picture's piece. Throws when storage can't be read. */
+  const readStored = (key: string) => loadPieces(storage).pieces.find((piece) => piece.pictureKey === key) ?? null
+  const isNews = (found: Piece) => JSON.stringify(found) !== JSON.stringify(base)
+
+  const holdUnreadable = (piece: Piece) => {
+    unsaved.set(piece.pictureKey, { piece, base, neverWrite: true })
+    show(piece, 'unreadable')
+  }
+
+  /** Writes the piece and shows it. Reads first: another tab's copy may be newer than the one known here. */
+  const save = (piece: Piece) => {
+    let next = piece
+    try {
+      const found = readStored(piece.pictureKey)
+      if (found && isNews(found)) {
+        next = joinPieces(base, piece, found)
+        base = found
+        // Undoing past a join would take the other tab's spots away.
+        past = []
+      }
+    } catch {
+      holdUnreadable(piece)
       return
     }
-    const saveState = persistPiece(storage, piece)
-    if (saveState === 'saved') stored = JSON.stringify(piece)
-    show(piece, saveState)
+    const saveState = persistPiece(storage, next)
+    if (saveState === 'saved') {
+      base = next
+      unsaved.delete(next.pictureKey)
+    } else {
+      unsaved.set(next.pictureKey, { piece: next, base, neverWrite: false })
+    }
+    show(next, saveState)
+  }
+
+  const keep = (piece: Piece) => {
+    if (state.saveState === 'session') show(piece, 'session')
+    else if (state.saveState === 'unreadable') holdUnreadable(piece)
+    else save(piece)
   }
 
   return {
@@ -68,16 +109,22 @@ export function createPieceSession(storage: PieceStorage) {
     /** Loads the picture's piece, or starts an empty one that isn't written until it changes. */
     openFor(key: string | null, name: string) {
       past = []
-      stored = null
+      base = null
       const fresh = emptyPiece(key ?? '', name, Date.now())
       if (key === null) {
         show(fresh, 'session')
         return
       }
+      const held = unsaved.get(key)
+      if (held) {
+        base = held.base
+        if (held.neverWrite) show(held.piece, 'unreadable')
+        else save(held.piece)
+        return
+      }
       try {
-        const found = loadPieces(storage).pieces.find((piece) => piece.pictureKey === key)
-        if (found) stored = JSON.stringify(found)
-        show(found ?? fresh, 'saved')
+        base = readStored(key)
+        show(base ?? fresh, 'saved')
       } catch {
         show(fresh, 'unreadable')
       }
@@ -106,13 +153,15 @@ export function createPieceSession(storage: PieceStorage) {
       if (key !== PIECES_KEY && key !== null) return
       if (!piece || saveState === 'session' || saveState === 'unreadable') return
       try {
-        const found = loadPieces(storage).pieces.find((entry) => entry.pictureKey === piece.pictureKey)
+        const found = readStored(piece.pictureKey)
         // Cleared storage doesn't take away what is on screen; the next change saves it again.
-        if (!found) return
-        const raw = JSON.stringify(found)
-        if (raw === stored) return
+        if (!found || !isNews(found)) return
+        if (saveState === 'failed') {
+          save(piece)
+          return
+        }
         past = []
-        stored = raw
+        base = found
         show(found, 'saved')
       } catch {
         show(piece, 'unreadable')

@@ -98,3 +98,37 @@ export function copyPiece(from: Piece, pictureKey: string, pictureName: string, 
     updatedAt: now,
   }
 }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+/**
+ * One piece from two copies of it changed apart, such as in two tabs. `base` is the last copy both
+ * sides knew, or null. Spots added on either side stay. A spot one side removed goes, unless the
+ * other side changed it. Where both sides changed the same label or the correction, `mine` wins.
+ */
+export function joinPieces(base: Piece | null, mine: Piece, theirs: Piece): Piece {
+  type Placed = { thread: Omit<PieceThread, 'spots'>; spot: PieceSpot }
+  const placed = (piece: Piece | null) => new Map<string, Placed>(
+    (piece?.threads ?? []).flatMap(({ spots, ...thread }) => spots.map(spot => [spot.id, { thread, spot }] as const)),
+  )
+  const before = placed(base), ours = placed(mine), others = placed(theirs)
+
+  const threads = new Map<string, PieceThread>()
+  for (const id of new Set([...ours.keys(), ...others.keys()])) {
+    const known = before.get(id), our = ours.get(id), other = others.get(id)
+    const kept = our && other ? (same(our, known) ? other : our) : our ?? other
+    if (!kept || (known && !(our && other) && same(kept, known))) continue
+    const thread = threads.get(kept.thread.number) ?? { ...kept.thread, spots: [] }
+    thread.spots.push(kept.spot)
+    threads.set(thread.number, thread)
+  }
+
+  const correctionOf = (piece: Piece | null) => ({ correction: piece?.correction ?? null, correctionOn: piece?.correctionOn ?? false })
+  return {
+    ...mine,
+    ...correctionOf(same(correctionOf(mine), correctionOf(base)) ? theirs : mine),
+    threads: [...threads.values()],
+    createdAt: Math.min(mine.createdAt, theirs.createdAt),
+    updatedAt: Math.max(mine.updatedAt, theirs.updatedAt),
+  }
+}

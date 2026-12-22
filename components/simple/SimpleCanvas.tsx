@@ -102,6 +102,8 @@ interface SimpleCanvasProps {
   point: SamplePoint | null
   /** When set, a sample averages a disc of this radius in picture pixels, whatever the zoom. */
   discRadius?: number | null
+  /** Lifting a finger after aiming with the loupe counts as a click on the last spot aimed at. */
+  clickOnAimEnd?: boolean
   /** Optional bright studio stage (used by Thread Studio) with light controls and archival mat framing. */
   lightStage?: boolean
   /** Optional normalized region to frame when the user asks to zoom to a thread's stitching area. */
@@ -244,6 +246,7 @@ export default function SimpleCanvas({
   squint = false,
   point,
   discRadius = null,
+  clickOnAimEnd = false,
   lightStage = false,
   focusRegion = null,
   onSample,
@@ -256,6 +259,7 @@ export default function SimpleCanvas({
   const pointersRef = useRef(new Map<number, { x: number; y: number }>())
   const gestureRef = useRef<Gesture>({ kind: 'none' })
   const holdTimerRef = useRef<number | null>(null)
+  const lastAimRef = useRef<Hover | null>(null)
   const motionRafRef = useRef<number | null>(null)
   const interactTimerRef = useRef<number | null>(null)
   const panSamplesRef = useRef<PanSample[]>([])
@@ -925,6 +929,7 @@ export default function SimpleCanvas({
         if (gestureRef.current.kind !== 'pending') return
         gestureRef.current = { kind: 'scrub' }
         const at = locate(clientX, clientY, true)
+        lastAimRef.current = at
         setHover(at)
         if (at) sampleAt(at)
       }, HOLD_TO_PICK_MS)
@@ -978,6 +983,7 @@ export default function SimpleCanvas({
 
     if (current.kind === 'scrub') {
       const at = locate(event.clientX, event.clientY, true)
+      if (at) lastAimRef.current = at
       setHover(at)
       if (at) sampleAt(at)
       return
@@ -1014,6 +1020,10 @@ export default function SimpleCanvas({
           startPanMomentum((last.x - first.x) / dt, (last.y - first.y) / dt)
         }
       }
+    }
+
+    if (gesture.kind === 'scrub' && event.type === 'pointerup' && clickOnAimEnd && lastAimRef.current) {
+      sampleAt(lastAimRef.current, true)
     }
 
     if (gesture.kind === 'pending' && event.type === 'pointerup') {

@@ -111,7 +111,7 @@ export function MatchTools({ brush, onBrushChange, correct }: MatchToolsProps) {
 }
 
 const SAVE_NOTICES: Record<Exclude<PieceSaveState, 'saved'>, string> = {
-  session: 'This picture can’t be recognized later, so its threads last until you close the page.',
+  session: 'This picture can’t be recognized later, so its threads last until you open another picture or close the page.',
   failed: 'Couldn’t save this piece on this device. It’s still here until you close the page.',
   unreadable: 'Saved pieces couldn’t be read. Saving is off, and what was there has been kept.',
 }
