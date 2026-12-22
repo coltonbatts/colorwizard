@@ -4,6 +4,7 @@
  */
 
 import { useId, useRef, useState } from 'react'
+import { formatCatalogDeltaE00 } from '@/lib/colorSemantics'
 import { THREAD_BRUSHES, type RGB, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { MAX_LABEL, type ColorCorrection, type Piece } from '@/lib/dmc/piece/piece'
 import { describeThreadFit } from '@/lib/dmc/threadFit'
@@ -123,8 +124,8 @@ export interface PieceMatchBindings {
   /** The whole picture, in pixels. */
   size: { width: number; height: number } | null
   onUse: (thread: ShownThread, label: string) => void
-  /** Undo would take back the last choice, and nothing else. */
-  canUndo: boolean
+  /** Undo would take back this thread's choice at the current spot, and nothing else. */
+  canUndo: (number: string) => boolean
   onUndo: () => void
 }
 
@@ -137,7 +138,10 @@ export interface SecondAnswerProps {
   onChoose: () => void
 }
 
-/** The piece's own answer to a click. A remembered choice is hers, so it is never rated. */
+/**
+ * The piece's own answer to a click. It gives only the short fit label, because the full sentence is
+ * written for the closest thread in the catalog. A remembered choice is hers, so it is never rated.
+ */
 export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondAnswerProps) {
   const fit = kind === 'closest' ? describeThreadFit(thread.deltaE00, thread.colorConfidence) : null
   return (
@@ -146,7 +150,7 @@ export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondA
       <span className={styles.secondKind}>{kind === 'closest' ? 'Closest in this piece' : 'Used nearby'}</span>
       <span className={styles.secondThread}><strong>DMC {thread.number}</strong> {thread.name}{label && ` · ${label}`}</span>
       <span className={styles.secondFit}>
-        {fit ? <><b>{fit.label}<span className={styles.detail}>.</span></b> <span className={styles.detail}>{fit.detail}</span></> : 'Your choice for this color'}
+        {fit ? <><b>{fit.label}</b> <span className={styles.metric}>{formatCatalogDeltaE00(thread.deltaE00)}</span></> : 'Your choice for this color'}
       </span>
     </button>
   )
@@ -228,8 +232,10 @@ export interface PieceChoiceProps {
 export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
   const { closest, hasSpot, onUse, ...use } = match
   const pressed = closest?.number === shown.number
+  // A phone has room for one: what was added while its thread is shown, otherwise the second answer.
+  const added = use.used === null ? 'none' : use.used === shown.number ? 'shown' : 'other'
   return (
-    <div className={styles.choice} data-added={use.used !== null}>
+    <div className={styles.choice} data-added={added}>
       {closest && closest.number !== primary.number && (
         <SecondAnswer kind="closest" thread={closest} pressed={pressed} onChoose={() => onChoose(pressed ? primary : closest)} />
       )}

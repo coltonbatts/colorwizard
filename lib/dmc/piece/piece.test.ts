@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPiece, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type PieceSpot } from './piece'
+import { emptyPiece, isLastChoice, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 const copper = { number: '720', name: 'Orange Spice Dark', hex: '#E55C1F', colorConfidence: 'approximate' as const }
@@ -96,5 +96,46 @@ describe('recordChoice', () => {
     expect(recordChoice(chosen(), copper, spot('b')).threads.map(t => t.number)).toEqual(['304', '720'])
     expect(recordChoice(chosen(), red, spot('b', { x: 0.51 })).threads[0].spots).toHaveLength(2)
     expect(recordChoice(chosen(), red, spot('b', { hex: '#A34629' })).threads[0].spots).toHaveLength(2)
+  })
+})
+
+describe('isLastChoice', () => {
+  /** Presses "Use in this piece" the way SimpleApp does, remembering only a press that changed the piece. */
+  const press = (state: { piece: Piece; last: RecordedChoice | null }, thread: typeof red | typeof copper, over: Partial<PieceSpot>) => {
+    const chosen = spot(`s${over.at}`, over)
+    const piece = recordChoice(state.piece, thread, chosen)
+    return { piece, last: piece === state.piece ? state.last : { number: thread.number, spot: chosen, at: chosen.at } }
+  }
+  const undoable = ({ piece, last }: ReturnType<typeof press>, number: string, over: Partial<PieceSpot> = {}) =>
+    isLastChoice(piece, last, number, spot('any', over))
+
+  it('names only the choice the last change recorded', () => {
+    let state = press({ piece: start(), last: null }, copper, { at: 10 })
+    expect(undoable(state, '720')).toBe(true)
+    state = press(state, red, { at: 20 })
+    expect(undoable(state, '304')).toBe(true)
+    // Pressing 720 again changes nothing, so an undo would take 304 away.
+    state = press(state, copper, { at: 30 })
+    expect(undoable(state, '720')).toBe(false)
+    expect(undoable(state, '304')).toBe(true)
+  })
+
+  it('keeps a choice pressed twice in a row', () => {
+    const once = press({ piece: start(), last: null }, red, { at: 10 })
+    expect(undoable(press(once, red, { at: 20 }), '304')).toBe(true)
+  })
+
+  it('tells the same thread at two places or for two colors apart', () => {
+    let state = press({ piece: start(), last: null }, red, { at: 10 })
+    state = press(state, red, { at: 20, x: 0.7 })
+    expect(undoable(state, '304')).toBe(false)
+    expect(undoable(state, '304', { x: 0.7 })).toBe(true)
+    expect(undoable(state, '304', { x: 0.7, hex: '#000000' })).toBe(false)
+  })
+
+  it('is over once anything else changes the piece', () => {
+    const state = press({ piece: start(), last: null }, red, { at: 10 })
+    expect(undoable({ ...state, piece: { ...state.piece, updatedAt: 20 } }, '304')).toBe(false)
+    expect(isLastChoice(state.piece, null, '304', spot('any'))).toBe(false)
   })
 })

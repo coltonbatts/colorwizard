@@ -20,6 +20,7 @@ export interface PieceMatchState {
   used: string | null
   label: string
   labels: string[]
+  /** Undo would take back `used`, and nothing else. */
   canUndo: boolean
   onLabel: (label: string) => void
   onUse: (thread: ShownThread, label: string) => void
@@ -49,13 +50,14 @@ export function usePieceMatch({ match, hex, latestHex, catalog }: PieceMatchInpu
   }, [catalog, latestHex, piece])
   const labels = useMemo(() => (piece ? pieceLabels(piece) : []), [piece])
 
+  const usedNumber = spot && used?.spot === spot ? used.number : null
   const state: PieceMatchState = {
     closest,
     hasSpot: spot !== null,
-    used: spot && used?.spot === spot ? used.number : null,
+    used: usedNumber,
     label: spot && typed?.spot === spot ? typed.text : '',
     labels,
-    canUndo: match.canUndo,
+    canUndo: usedNumber !== null && match.canUndo(usedNumber),
     onLabel: (text) => setTyped({ spot, text }),
     onUse: (thread, label) => {
       if (!spot) return

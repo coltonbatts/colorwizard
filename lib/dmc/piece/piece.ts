@@ -65,6 +65,10 @@ export function recordSpot(piece: Piece, thread: Omit<PieceThread, 'spots'>, spo
   return { ...piece, threads, updatedAt: spot.at }
 }
 
+/** The same picture color at the same position. */
+const samePlace = (a: Pick<PieceSpot, 'x' | 'y' | 'hex'>, b: Pick<PieceSpot, 'x' | 'y' | 'hex'>) =>
+  a.x === b.x && a.y === b.y && a.hex === b.hex
+
 /**
  * Records a choice she made. The same thread for the same color in the same place is one choice,
  * so a repeat only takes a newly typed label.
@@ -72,10 +76,25 @@ export function recordSpot(piece: Piece, thread: Omit<PieceThread, 'spots'>, spo
 export function recordChoice(piece: Piece, thread: Omit<PieceThread, 'spots'>, spot: PieceSpot): Piece {
   const same = piece.threads
     .find(entry => entry.number === thread.number)?.spots
-    .find(entry => entry.x === spot.x && entry.y === spot.y && entry.hex === spot.hex)
+    .find(entry => samePlace(entry, spot))
   if (!same) return recordSpot(piece, thread, spot)
   const { label } = labelled(spot, spot.label)
   return label && label !== same.label ? relabelSpot(piece, same.id, label, spot.at) : piece
+}
+
+/** A choice that changed the piece, and when. */
+export interface RecordedChoice {
+  number: string
+  spot: Pick<PieceSpot, 'x' | 'y' | 'hex'>
+  at: number
+}
+
+/** Whether the piece's last change was recording this thread at this spot, so undoing it takes back nothing else. */
+export function isLastChoice(piece: Piece, last: RecordedChoice | null, number: string, spot: RecordedChoice['spot']): boolean {
+  return last !== null
+    && last.at === piece.updatedAt
+    && last.number === number
+    && samePlace(last.spot, spot)
 }
 
 const hasSpot = (piece: Piece, spotId: string) =>

@@ -16,8 +16,9 @@ import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { brushRadius, DEFAULT_BRUSH, loadBrush, storeBrush, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { blackProblem, clearBlack, clearFabric, correctColor, correctLightnessRange, fabricProblem, setCorrectionOn, tapBlack, tapFabric } from '@/lib/dmc/piece/correction'
-import { recordChoice } from '@/lib/dmc/piece/piece'
-import { canvasPictureKey, referencePoint, type CanvasFace } from '@/lib/paint/canvasSetup'
+import { isLastChoice, recordChoice, type RecordedChoice } from '@/lib/dmc/piece/piece'
+import { matchedColor, spotOnPicture, type PictureSample } from '@/lib/dmc/piece/sample'
+import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
 import { newId } from '@/lib/newId'
@@ -139,15 +140,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
 
   const { piece, saveState: pieceSaveState, canUndo: canUndoPiece, undo: undoPiece, openFor: openPiece, update: updatePiece } = usePiece()
-  // When the last thread choice was recorded, to tell it from other changes to the piece.
-  const [recordedAt, setRecordedAt] = useState<number | null>(null)
+  const [lastChoice, setLastChoice] = useState<RecordedChoice | null>(null)
   const correction = piece?.correctionOn ? piece.correction : null
-  // Only a color read from the picture has its cast; a typed or saved color is already right.
-  const threadColor = useMemo<PickedColor | null>(() => {
-    if (!color || !point || !correction) return color
-    const rgb = correctColor(color.rgb, correction)
-    return { rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() }
-  }, [color, correction, point])
+  const sample = useMemo<PictureSample | null>(() => color && { color, point }, [color, point])
+  const threadColor = useMemo(() => sample && matchedColor(sample, correction), [correction, sample])
 
   const lib = useSimpleLibrary({ color, threadColor, point, pictureName })
   const canvasSetup = useCanvasSetupState({ originalSource, palette })
@@ -161,14 +157,11 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     onSaveMapPull: lib.saveThreadMapPull,
   })
 
-  // Where the sample is on the whole picture. A typed or saved color has no spot.
   const paintingCrop = canvasSetup.crop
-  const pieceSpot = useMemo(() => {
-    if (!color || !point || !originalSource) return null
-    const at = { x: point.x / point.on.width, y: point.y / point.on.height }
-    const { x, y } = point.on !== originalSource && paintingCrop ? referencePoint(at, originalSource, paintingCrop) : at
-    return { x, y, hex: color.hex }
-  }, [color, paintingCrop, originalSource, point])
+  const pieceSpot = useMemo(
+    () => sample && originalSource && spotOnPicture(sample, originalSource, paintingCrop),
+    [originalSource, paintingCrop, sample],
+  )
 
   const atWelcome = home && !originalSource && !color
 
@@ -700,12 +693,12 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       const at = Date.now()
       updatePiece((current) => {
         const next = recordChoice(current, chosen, { ...pieceSpot, id: newId(), label, at })
-        if (next !== current) setRecordedAt(at)
+        if (next !== current) setLastChoice({ number: chosen.number, spot: pieceSpot, at })
         return next
       })
       threadScrollRef.current?.scrollTo(0, 0)
     },
-    canUndo: canUndoPiece && piece?.updatedAt === recordedAt,
+    canUndo: (number) => canUndoPiece && !!piece && !!pieceSpot && isLastChoice(piece, lastChoice, number, pieceSpot),
     onUndo: undoPiece,
   }
 

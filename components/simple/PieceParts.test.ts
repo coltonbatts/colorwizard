@@ -90,7 +90,13 @@ describe('SecondAnswer', () => {
     expect(html).toContain('Closest in this piece')
     expect(html).toContain('DMC 304')
     expect(html).toContain('Fair in catalog')
-    expect(html).toContain('Close, with a small visible difference on screen (ΔE₀₀ 3.2).')
+    expect(html).toContain('ΔE₀₀ 3.2')
+  })
+
+  it('never calls the piece’s thread the nearest available, which it need not be', () => {
+    const html = render({ thread: shownThread('304', 10) })
+    expect(html).toContain('Distant in catalog')
+    expect(html).not.toMatch(/Nearest available|on screen/)
   })
 
   it('does not rate a remembered choice', () => {
@@ -147,5 +153,13 @@ describe('PieceChoice', () => {
   it('marks the second answer once it is the thread shown', () => {
     expect(render('304')).toContain('aria-pressed="false"')
     expect(render('304', shownThread('304', 4))).toContain('aria-pressed="true"')
+  })
+  it('says whether what was just added is the thread shown, so a phone can bring the second answer back', () => {
+    const added = (used: string | null) => renderToStaticMarkup(createElement(PieceChoice, {
+      match: { ...noPieceMatch, closest: shownThread('304', 4), used }, primary, shown: primary, stale: false, onChoose: () => {},
+    }))
+    expect(added(null)).toContain('data-added="none"')
+    expect(added('720')).toContain('data-added="shown"')
+    expect(added('304')).toContain('data-added="other"')
   })
 })

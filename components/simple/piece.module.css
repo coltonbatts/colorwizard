@@ -241,7 +241,7 @@
 }
 
 /* Empty until something is added, but kept so a screen reader hears it arrive. */
-.choice[data-added='false'] .added {
+.choice[data-added='none'] .added {
   position: absolute;
 }
 
@@ -252,12 +252,13 @@
     display: contents;
   }
 
-  .detail {
+  .metric,
+  .choice[data-added='other'] .added {
     display: none;
   }
 
   .second,
-  .choice[data-added='true'] .added {
+  .choice[data-added='shown'] .added {
     grid-area: answer;
     height: 44px;
     margin-top: 6px;
@@ -292,7 +293,7 @@
   }
 
   /* What was just added takes the answer's place, so Undo is in view too. */
-  .choice[data-added='true'] .second {
+  .choice[data-added='shown'] .second {
     display: none;
   }
 
