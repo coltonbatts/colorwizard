@@ -41,6 +41,24 @@ describe('piece storage', () => {
     expect(storage.setItem).toHaveBeenLastCalledWith(PIECES_KEY, expect.any(String))
   })
 
+  it('round-trips a black tap, an unlabeled spot and a piece with no correction', () => {
+    const black = { ...piece('A'), correction: { fabric: '#F0E8D8', black: '#161B13' } }
+    const plain = {
+      ...recordSpot(emptyPiece('B', 'Picture B', 1), red, { id: 'b-1', x: 0.25, y: 0.75, hex: '#A34628', at: 2 }),
+      correction: null,
+    }
+    savePiece(storage, black)
+    savePiece(storage, plain)
+    expect(loadPieces(storage).pieces).toEqual([black, plain])
+    expect(loadPieces(storage).pieces[1].threads[0].spots[0]).not.toHaveProperty('label')
+  })
+
+  it('lets a failed write reach the caller', () => {
+    storage.setItem.mockImplementation(() => { throw new Error('QuotaExceededError') })
+    expect(() => savePiece(storage, piece('A'))).toThrow('QuotaExceededError')
+    expect(() => storePieces(storage, emptyPieceStore())).toThrow('QuotaExceededError')
+  })
+
   it('returns an empty store when nothing is saved', () => {
     expect(loadPieces(storage)).toEqual({ version: 1, pieces: [] })
   })

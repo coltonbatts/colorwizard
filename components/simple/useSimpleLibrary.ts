@@ -95,12 +95,15 @@ export function buildThreadMapPullLibrary(
 }
 
 export interface UseSimpleLibraryOptions {
+  /** The color as sampled, which Paint saves. */
   color: PickedColor | null
+  /** The color Thread matched: `color`, with any correction applied. */
+  threadColor: PickedColor | null
   point: SamplePoint | null
   pictureName: string | undefined
 }
 
-export function useSimpleLibrary({ color, point, pictureName }: UseSimpleLibraryOptions) {
+export function useSimpleLibrary({ color, threadColor, point, pictureName }: UseSimpleLibraryOptions) {
   const [library, setLibrary] = useState<ColorLibrary>(emptyLibrary)
   const [savedColor, setSavedColor] = useState<SavedColor | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -134,10 +137,11 @@ export function useSimpleLibrary({ color, point, pictureName }: UseSimpleLibrary
   }, [])
 
   const saveCurrent = useCallback((result: Pick<SaveInput, 'name' | 'paint' | 'thread'>) => {
-    if (!color) return null
+    const picked = result.thread ? threadColor : color
+    if (!picked) return null
     const next = saveColor(library, {
       id: newId(),
-      hex: color.hex,
+      hex: picked.hex,
       now: Date.now(),
       pictureName: point ? pictureName : undefined,
       ...result,
@@ -145,7 +149,7 @@ export function useSimpleLibrary({ color, point, pictureName }: UseSimpleLibrary
     if (!updateLibrary(next.library)) return null
     setSavedColor(next.color)
     return next.updated ? ('updated' as const) : ('created' as const)
-  }, [color, library, pictureName, point, updateLibrary])
+  }, [color, library, pictureName, point, threadColor, updateLibrary])
 
   const saveThreadDirect = useCallback((
     thread: ThreadSavePayload,
@@ -165,11 +169,11 @@ export function useSimpleLibrary({ color, point, pictureName }: UseSimpleLibrary
       ? setMembership(saved.library, saved.color.id, options.collectionId, true, now)
       : saved.library
     if (!updateLibrary(finalLibrary)) return null
-    if (color?.hex === hex) {
+    if (threadColor?.hex === hex) {
       setSavedColor(finalLibrary.colors.find((entry) => entry.id === saved.color.id) ?? saved.color)
     }
     return saved.updated ? ('updated' as const) : ('created' as const)
-  }, [color?.hex, library, pictureName, point, updateLibrary])
+  }, [library, pictureName, point, threadColor?.hex, updateLibrary])
 
   const saveThreadsBatch = useCallback((
     threadsToSave: ThreadSavePayload[],

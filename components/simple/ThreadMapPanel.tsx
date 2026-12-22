@@ -102,6 +102,8 @@ export interface ThreadMapPanelProps {
   canSave: boolean
   onSendPullToTray: (threads: DMCThread[], modeLabel: string) => string | null
   onChoosePicture: () => void
+  /** Match is using corrected colors, which the map doesn't. */
+  correctionOn?: boolean
 }
 
 export default function ThreadMapPanel({
@@ -147,6 +149,7 @@ export default function ThreadMapPanel({
   canSave,
   onSendPullToTray,
   onChoosePicture,
+  correctionOn = false,
 }: ThreadMapPanelProps) {
   const { result, status, hasSwaps, error, swapThread, revertThread, resetSwaps } = state
   const building = status === 'building'
@@ -299,6 +302,9 @@ export default function ThreadMapPanel({
 
   return (
     <div className={styles.mapPanel}>
+      {correctionOn && (
+        <p className={styles.blockHint}>Color correction isn’t used in the Map yet, so its numbers can differ from Match.</p>
+      )}
       {/* Clean top control card */}
       <div className={styles.mapCard}>
         <div className={styles.mapTopRow}>

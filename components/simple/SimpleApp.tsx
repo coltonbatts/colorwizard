@@ -15,6 +15,7 @@ import WelcomeWizard from './WelcomeWizard'
 import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { brushRadius, DEFAULT_BRUSH, loadBrush, storeBrush, type ThreadBrush } from '@/lib/dmc/piece/brush'
+import { blackProblem, clearBlack, clearFabric, correctColor, fabricProblem, setCorrectionOn, tapBlack, tapFabric } from '@/lib/dmc/piece/correction'
 import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
@@ -33,6 +34,9 @@ import type { VellumMode } from './threadMapCanvas'
 import { usePicturePlan } from './usePlan'
 import type { PourOrigin } from './pour'
 import type { PickedColor, SamplePoint } from './SimpleCanvas'
+import type { MatchToolsProps, PieceTap } from './PieceParts'
+import type { StudioTab } from './ThreadStudio'
+import { usePiece } from './usePiece'
 import { useSimpleLibrary } from './useSimpleLibrary'
 import { useCanvasSetupState } from './useCanvasSetupState'
 import { useThreadStudioState, type AppSection } from './useThreadStudioState'
@@ -52,7 +56,8 @@ const ProcessPanel = dynamic(() => import('./ProcessPanel'))
 const CanvasSetupPanel = dynamic(() => import('./CanvasSetupPanel'))
 const ThreadStudio = dynamic(() => import('./ThreadStudio'))
 const ThreadView = dynamic(() => import('./ThreadView'))
-const BrushPicker = dynamic(() => import('./PieceParts').then((parts) => parts.BrushPicker))
+const MatchTools = dynamic(() => import('./PieceParts').then((parts) => parts.MatchTools))
+const PieceNotice = dynamic(() => import('./PieceParts').then((parts) => parts.PieceNotice))
 
 const BUDGET_KEY = 'colorwizard-simple-plan-budget'
 const DEFAULT_BUDGET: Budget = 8
@@ -111,6 +116,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const [peek, setPeek] = useState(false)
   const [squint, setSquint] = useState(false)
   const [brush, setBrush] = useState<ThreadBrush>(DEFAULT_BRUSH)
+  // The correction tap the next click on the picture answers, and why the last one was refused.
+  const [pieceTap, setPieceTap] = useState<PieceTap>(null)
+  const [tapProblem, setTapProblem] = useState<string | null>(null)
   const [compareSplit, setCompareSplit] = useState<number | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -127,7 +135,16 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
 
-  const lib = useSimpleLibrary({ color, point, pictureName })
+  const { piece, saveState: pieceSaveState, openFor: openPiece, update: updatePiece } = usePiece()
+  const correction = piece?.correctionOn ? piece.correction : null
+  // Only a color read from the picture has its cast; a typed or saved color is already right.
+  const threadColor = useMemo<PickedColor | null>(() => {
+    if (!color || !point || !correction) return color
+    const rgb = correctColor(color.rgb, correction)
+    return { rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() }
+  }, [color, correction, point])
+
+  const lib = useSimpleLibrary({ color, threadColor, point, pictureName })
   const canvasSetup = useCanvasSetupState({ originalSource, palette })
   const thread = useThreadStudioState({
     initialSection,
@@ -231,11 +248,24 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     setSection,
   } = thread
 
+  const armTap = useCallback((next: PieceTap) => {
+    setPieceTap(next)
+    setTapProblem(null)
+  }, [])
+
+  // The taps belong to Match, so choosing a tab, a tool or another picture drops one that is waiting.
+  // Done where the choice is made: a tab still loading its code never commits, so an effect could miss it.
+  const changeThreadTab = useCallback((next: StudioTab) => {
+    armTap(null)
+    setThreadTab(next)
+  }, [armTap, setThreadTab])
+
   const enterSection = useCallback((next: AppSection) => {
+    armTap(null)
     setHome(false)
     setIncoming(null)
     setSection(next)
-  }, [setSection])
+  }, [armTap, setSection])
 
   /** Opens a picture; resolves to its pixel buffer, or null if it failed or a newer choice won. */
   const openPicture = useCallback(async (
@@ -254,6 +284,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       if (section) enterSection(section)
       setOriginalSource(buffer)
       restoreForPicture(pictureKey)
+      openPiece(pictureKey, name)
+      armTap(null)
       setPictureId((id) => id + 1)
       setPictureName(name)
       setPoint(null)
@@ -273,7 +305,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     } finally {
       if (request === openRequestRef.current) setOpening(false)
     }
-  }, [enterSection, resetForNewPicture, restoreForPicture, setSavedColor])
+  }, [armTap, enterSection, openPiece, resetForNewPicture, restoreForPicture, setSavedColor])
 
   /** `section` is the tool the file was opened for; without one, the welcome asks and an open tool keeps it. */
   const openFile = useCallback(async (file: File | null | undefined, section?: AppSection | null) => {
@@ -368,6 +400,19 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       selectSlotAtPoint(nextPoint.x, nextPoint.y, source.width, source.height, Boolean(origin))
       return
     }
+    if (pieceTap) {
+      // Only a deliberate click answers the tap, and it isn't a sample.
+      if (!origin || !piece) return
+      const fabric = piece.correction?.fabric
+      const problem = pieceTap === 'fabric' ? fabricProblem(picked.hex) : fabric ? blackProblem(picked.hex, fabric) : null
+      setTapProblem(problem)
+      // A refused tap keeps waiting for a better spot.
+      if (problem) return
+      const mark = pieceTap === 'fabric' ? tapFabric : tapBlack
+      updatePiece((current) => mark(current, picked.hex, Date.now()))
+      setPieceTap(null)
+      return
+    }
     setSavedColor(null)
     setPoint(nextPoint)
     setColor(picked)
@@ -379,6 +424,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     crop,
     markTool,
     originalSource,
+    piece,
+    pieceTap,
     placeMarkAt,
     plan,
     planMode,
@@ -390,6 +437,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     source,
     thread.isThreadMapActive,
     thread.threadMap,
+    updatePiece,
   ])
 
   const openColor = useCallback((hex: string, origin?: PourOrigin) => {
@@ -442,7 +490,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     lib.setSavedColor(entry)
     setPlanMode(false)
     setProcessMode(false)
-    thread.setThreadTab('match')
+    changeThreadTab('match')
   }
 
   const libraryTools = (
@@ -524,6 +572,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       } else if (event.key === 'Escape') {
         setIncoming(null)
         setMarkTool(null)
+        armTap(null)
         setSelectedPile(null)
         setSelectedThreadSlot((cur) => {
           if (cur === null) setCompareSplit(null)
@@ -561,6 +610,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       window.removeEventListener('blur', onBlur)
     }
   }, [
+    armTap,
     choosePicture,
     closeSetup,
     openFile,
@@ -597,11 +647,30 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     </div>
   )
 
+  const corrected = threadColor !== color
+  const matchTools: MatchToolsProps = {
+    brush,
+    onBrushChange: changeBrush,
+    correct: {
+      correction: piece?.correction ?? null,
+      on: correction !== null,
+      tap: pieceTap,
+      problem: tapProblem,
+      onTap: armTap,
+      onClear: (kind) => {
+        armTap(null)
+        updatePiece((current) => (kind === 'fabric' ? clearFabric : clearBlack)(current, Date.now()))
+      },
+      onToggle: (on) => updatePiece((current) => setCorrectionOn(current, on, Date.now())),
+    },
+  }
+
   const threadStudioProps = {
     source,
     pictureName,
     imageValue,
-    color,
+    color: threadColor,
+    corrected,
     savedColor: lib.savedColor,
     library: lib.library,
     canSave: lib.savedReadable,
@@ -620,9 +689,11 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     onToggleValueView: () => setValueView((on) => !on),
     libraryTools,
     threadMap: thread.threadMapBindings,
-    brush,
-    onBrushChange: changeBrush,
+    matchTools,
   }
+
+  // In Thread, where the piece is used.
+  const pieceNotice = source && thread.threadTab === 'match' && <PieceNotice saveState={pieceSaveState} />
 
   const notices = (
     <>
@@ -956,10 +1027,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       {thread.phoneThreadView ? (
         <aside className={`${styles.panel} ${styles.threadPanel}`} aria-label="Thread">
           <div className={threadStyles.phoneSubBar} role="tablist" aria-label="Thread studio views">
-            <button type="button" role="tab" aria-selected={thread.threadTab === 'match'} onClick={() => thread.setThreadTab('match')}>Match</button>
-            <button type="button" role="tab" aria-selected={thread.threadTab === 'map'} onClick={() => thread.setThreadTab('map')}>Map</button>
-            <button type="button" role="tab" aria-selected={thread.threadTab === 'browse'} onClick={() => thread.setThreadTab('browse')}>Browse</button>
-            <button type="button" role="tab" aria-selected={thread.threadTab === 'tray'} onClick={() => thread.setThreadTab('tray')}>Tray</button>
+            <button type="button" role="tab" aria-selected={thread.threadTab === 'match'} onClick={() => changeThreadTab('match')}>Match</button>
+            <button type="button" role="tab" aria-selected={thread.threadTab === 'map'} onClick={() => changeThreadTab('map')}>Map</button>
+            <button type="button" role="tab" aria-selected={thread.threadTab === 'browse'} onClick={() => changeThreadTab('browse')}>Browse</button>
+            <button type="button" role="tab" aria-selected={thread.threadTab === 'tray'} onClick={() => changeThreadTab('tray')}>Tray</button>
             <span className={threadStyles.phoneSubSpacer} />
             {source && (
               <button type="button" aria-pressed={valueView} onClick={() => setValueView((on) => !on)} title="Show values only">
@@ -968,18 +1039,19 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
             )}
           </div>
           {notices}
+          {pieceNotice}
           <div className={styles.threadScroll}>
             {thread.threadTab === 'match' ? (
               <>
-                {source && <BrushPicker brush={brush} onChange={changeBrush} />}
-                {color
-                  ? <ThreadView hex={color.hex} savedColor={lib.savedColor} existing={lib.findExistingByHex(color.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} />
+                {source && <MatchTools {...matchTools} />}
+                {threadColor
+                  ? <ThreadView hex={threadColor.hex} corrected={corrected} savedColor={lib.savedColor} existing={lib.findExistingByHex(threadColor.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} />
                   : <p className={styles.threadEmpty}>Tap the picture to find a thread.<small>Hold and slide to aim with the loupe.</small></p>}
                 {color && <button type="button" className={styles.crossLink} onClick={() => changeSection('paint')}>Mix this in paint →</button>}
                 {savedList}
               </>
             ) : (
-              <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={thread.setThreadTab} hideSubTabs />
+              <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={changeThreadTab} hideSubTabs />
             )}
           </div>
           {phoneBar}
@@ -995,7 +1067,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
             </div>
           </div>
           {notices}
-          <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={thread.setThreadTab} />
+          {pieceNotice}
+          <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={changeThreadTab} />
         </aside>
       ) : (
       <aside className={`${styles.panel} ${styles.colorPanel}`} aria-label={canvasSetup.setupOpen ? 'Canvas setup' : planMode ? 'Plan' : processMode ? 'Painting process' : 'Paint'}>
@@ -1051,7 +1124,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               color={color}
               arrival={arrival}
               canSave={lib.savedReadable}
-              savedColor={lib.savedColor}
+              // A thread saved with a corrected color isn't this color's saved entry.
+              savedColor={lib.savedColor?.hex.toUpperCase() === color.hex ? lib.savedColor : null}
               existing={lib.findExistingByHex(color.hex)}
               onSave={lib.saveCurrent}
               onNote={lib.handleNote}

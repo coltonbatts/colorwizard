@@ -94,6 +94,15 @@ describe('ThreadMatchCard', () => {
       ...overrides,
     }))
 
+  it('says Corrected instead of Photo when the color was corrected', () => {
+    expect(renderMatch()).toContain('>Photo<')
+    expect(renderMatch()).not.toContain('Corrected')
+    const html = renderMatch({ corrected: true })
+    expect(html).toContain('>Corrected<')
+    expect(html).toContain('aria-label="Corrected #847B72, DMC 647 #8A8178"')
+    expect(html).not.toContain('>Photo<')
+  })
+
   it('shows the DMC match, photo value band, shading run, ladder, value warning, and closest owned thread', () => {
     const html = renderMatch()
     expect(html).toContain('DMC 647')
@@ -282,6 +291,12 @@ describe('ThreadMapPanel', () => {
     expect(html).toContain('data-topic="thread"')
     expect(html).not.toMatch(/\bexact\b/i)
     expect(html).not.toMatch(/\bverified\b/i)
+  })
+
+  it('says when the color correction is not used in the map', () => {
+    const note = 'Color correction isn’t used in the Map yet, so its numbers can differ from Match.'
+    expect(renderToStaticMarkup(createElement(ThreadMapPanel, baseProps))).not.toContain(note)
+    expect(renderToStaticMarkup(createElement(ThreadMapPanel, { ...baseProps, correctionOn: true }))).toContain(note)
   })
 
   it('renders Monochrome tone presets and continuous step slider cleanly', () => {

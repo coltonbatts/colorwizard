@@ -56,10 +56,12 @@ function labelled(spot: PieceSpot, label: string | undefined): PieceSpot {
 
 export function recordSpot(piece: Piece, thread: Omit<PieceThread, 'spots'>, spot: PieceSpot): Piece {
   const added = labelled(spot, spot.label)
-  const known = piece.threads.some(entry => entry.number === thread.number)
+  // Callers pass whole catalog matches; only these fields belong in saved data.
+  const { number, name, hex, colorConfidence } = thread
+  const known = piece.threads.some(entry => entry.number === number)
   const threads = known
-    ? piece.threads.map(entry => entry.number === thread.number ? { ...entry, spots: [...entry.spots, added] } : entry)
-    : [...piece.threads, { ...thread, spots: [added] }]
+    ? piece.threads.map(entry => entry.number === number ? { ...entry, spots: [...entry.spots, added] } : entry)
+    : [...piece.threads, { number, name, hex, colorConfidence, spots: [added] }]
   return { ...piece, threads, updatedAt: spot.at }
 }
 

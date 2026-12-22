@@ -1,5 +1,14 @@
 /* Parts shared by the desktop and phone Match cards. Uses SimpleApp's --s-* tokens. */
 
+.tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .brush {
   display: flex;
   flex: none;
@@ -13,7 +22,7 @@
   color: var(--s-ink-2);
 }
 
-.brushOption {
+.option {
   min-height: 30px;
   padding: 0 12px;
   border: 1px solid var(--s-rule);
@@ -24,18 +33,103 @@
   color: var(--s-ink-2);
 }
 
-.brushOption[aria-pressed='true'] {
+.option[aria-pressed='true'] {
   border-color: var(--s-ink);
   background: var(--s-ink);
   color: var(--s-white) !important;
 }
 
+.option:disabled {
+  opacity: 0.5;
+}
+
+.option i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border: 1px solid var(--s-rule);
+  border-radius: 50%;
+  vertical-align: -2px;
+}
+
+.correct {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.correct[hidden] {
+  display: none;
+}
+
+.spot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.link {
+  min-height: 30px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--s-ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.problem,
+.hint {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.problem {
+  color: var(--s-ink);
+  font-weight: 500;
+}
+
+.hint {
+  color: var(--s-ink-2);
+}
+
+.hint:empty {
+  display: none;
+}
+
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--s-rule);
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--s-ink-2);
+}
+
 @media (max-width: 760px) {
-  .brush {
+  .tools {
     padding: 8px 12px 0;
   }
 
-  .brushOption {
+  .option,
+  .link {
     min-height: 36px;
+  }
+}
+
+@media (max-width: 380px) {
+  .brushLabel {
+    display: none;
+  }
+
+  .option {
+    padding: 0 10px;
   }
 }

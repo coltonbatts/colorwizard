@@ -28,6 +28,8 @@ export interface ShownThread {
 interface ThreadCardProps {
   /** The sampled color. */
   hex: string
+  /** The color had the picture's cast taken out, so it isn't the picture's own. */
+  corrected?: boolean
   /** The match to show, held from the previous sample while the next one arrives. */
   threads: ThreadMatchResult | null
   shown: ShownThread | null
@@ -42,7 +44,7 @@ interface ThreadCardProps {
 }
 
 /** The card itself, with no lookups, so its markup can be tested. */
-export function ThreadCard({ hex, threads, shown, stale, failed, copied, saveLabel, canSave, onCopy, onSave, onChoose }: ThreadCardProps) {
+export function ThreadCard({ hex, corrected = false, threads, shown, stale, failed, copied, saveLabel, canSave, onCopy, onSave, onChoose }: ThreadCardProps) {
   if (!threads || !shown) {
     return <p className={styles.threadWaiting} role={failed ? 'alert' : 'status'}>{failed ? 'Thread matches are unavailable.' : 'Matching…'}</p>
   }
@@ -55,7 +57,7 @@ export function ThreadCard({ hex, threads, shown, stale, failed, copied, saveLab
     <section className={`${styles.threadCard} ${stale ? styles.stale : ''}`} aria-label="Thread" aria-busy={stale}>
       <div className={styles.threadTop}>
         <button type="button" className={styles.threadCopy} onClick={onCopy} disabled={stale} title="Copy DMC number">
-          <span className={styles.threadCompare} role="img" aria-label={`Sampled ${hex}, DMC ${shown.number} ${shown.hex}`}>
+          <span className={styles.threadCompare} role="img" aria-label={`${corrected ? 'Corrected' : 'Sampled'} ${hex}, DMC ${shown.number} ${shown.hex}`}>
             <i style={{ backgroundColor: hex }} />
             <i style={{ backgroundColor: shown.hex }}><FlossImage hex={shown.hex} className={styles.threadSkein} /></i>
           </span>
@@ -105,6 +107,7 @@ export function ThreadCard({ hex, threads, shown, stale, failed, copied, saveLab
 
 interface ThreadViewProps {
   hex: string
+  corrected: boolean
   /** The saved color being viewed; its saved thread is shown first. */
   savedColor: SavedColor | null
   /** A saved color with this same hex, if any. */
@@ -113,7 +116,7 @@ interface ThreadViewProps {
   onSave: (result: Pick<SaveInput, 'name' | 'thread'>) => unknown
 }
 
-export default function ThreadView({ hex, savedColor, existing, canSave, onSave }: ThreadViewProps) {
+export default function ThreadView({ hex, corrected, savedColor, existing, canSave, onSave }: ThreadViewProps) {
   const settledHex = useSettled(hex, SETTLE_MS)
   const { threads, failed, latest } = useThreadMatch(hex, settledHex)
   const { copied, copy } = useCopy()
@@ -137,6 +140,7 @@ export default function ThreadView({ hex, savedColor, existing, canSave, onSave 
   return (
     <ThreadCard
       hex={hex}
+      corrected={corrected}
       threads={failed ? null : latest}
       shown={shown}
       stale={stale}

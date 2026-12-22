@@ -31,6 +31,13 @@ describe('the piece record', () => {
     ])
   })
 
+  it('stores only what a piece needs from the thread it is given', () => {
+    const match = { ...red, id: 'dmc:304', deltaE00: 1.2, oklab: { L: 0.5, a: 0.1, b: 0.1 } }
+    const { spots, ...thread } = recordSpot(start(), match, spot('a')).threads[0]
+    expect(thread).toEqual(red)
+    expect(spots).toHaveLength(1)
+  })
+
   it('drops a thread when its last spot is removed', () => {
     const two = recordSpot(recordSpot(recordSpot(start(), red, spot('a')), red, spot('b')), copper, spot('c'))
     const one = removeSpot(two, 'a', 30)

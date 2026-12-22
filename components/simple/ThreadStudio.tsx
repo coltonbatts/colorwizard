@@ -48,9 +48,8 @@ import type {
 } from '@/lib/dmc/map/types'
 import { useDmcStore } from '@/lib/store/useDmcStore'
 import BasisNote from './BasisNote'
-import type { ThreadBrush } from '@/lib/dmc/piece/brush'
 import FlossImage from './FlossImage'
-import { BrushPicker } from './PieceParts'
+import { MatchTools, type MatchToolsProps } from './PieceParts'
 import { SETTLE_MS, useCopy, useDmcCatalog, useSettled, useThreadMatch } from './readoutHooks'
 import type { PickedColor } from './SimpleCanvas'
 import type { ThreadMapSwapPreview } from './threadMapCanvas'
@@ -100,6 +99,8 @@ function contrastInk(hex: string): string {
 
 export interface ThreadMatchCardProps {
   hex: string
+  /** The color had the picture's cast taken out, so it isn't the photo's own. */
+  corrected?: boolean
   threads: ThreadMatchResult | null
   shown: ShownThread | null
   shownCatalogThread: DMCThread | null
@@ -121,6 +122,7 @@ export interface ThreadMatchCardProps {
 
 export function ThreadMatchCard({
   hex,
+  corrected = false,
   threads,
   shown,
   shownCatalogThread,
@@ -168,10 +170,10 @@ export function ThreadMatchCard({
         <div
           className={styles.heroCompare}
           role="img"
-          aria-label={`Sampled ${hex}, DMC ${shown.number} ${shown.hex}`}
+          aria-label={`${corrected ? 'Corrected' : 'Sampled'} ${hex}, DMC ${shown.number} ${shown.hex}`}
         >
           <span style={{ backgroundColor: hex }}>
-            <em className={styles.heroCompareLabel}>Photo</em>
+            <em className={styles.heroCompareLabel}>{corrected ? 'Color' : 'Photo'}</em>
           </span>
           <span style={{ backgroundColor: shown.hex }}>
             <FlossImage hex={shown.hex} className={styles.heroSkein} />
@@ -189,6 +191,7 @@ export function ThreadMatchCard({
           <p className={styles.dmcName}>{shown.name}</p>
 
           <div className={styles.metaPills}>
+            {corrected && <span className={styles.pill}>Corrected</span>}
             {tone && <span className={styles.pill}>{tone}</span>}
             <span className={styles.pill}>{valueBand} in photo</span>
             {shown.colorConfidence === 'approximate' && (
@@ -649,9 +652,9 @@ interface ThreadStudioProps {
   onToggleValueView: () => void
   libraryTools: ReactNode
   threadMap?: ThreadMapBindings
-  /** How much of the picture a click reads. */
-  brush: ThreadBrush
-  onBrushChange: (brush: ThreadBrush) => void
+  /** The sampled color had the picture's cast taken out. */
+  corrected: boolean
+  matchTools: MatchToolsProps
   standalone?: boolean
   /** Controlled tab across desktop, iPad, and phone. */
   activeTab?: StudioTab
@@ -683,8 +686,8 @@ export default function ThreadStudio({
   onToggleValueView,
   libraryTools,
   threadMap,
-  brush,
-  onBrushChange,
+  corrected,
+  matchTools,
   standalone = false,
   activeTab: controlledTab,
   onTabChange,
@@ -869,13 +872,13 @@ export default function ThreadStudio({
   }
 
   const renderMatchSection = () => {
-    // On a phone SimpleApp shows the picker itself, above the card or the empty prompt.
-    const brushPicker = source && !hideSubTabs && <BrushPicker brush={brush} onChange={onBrushChange} />
+    // On a phone SimpleApp shows the tools itself, above the card or the empty prompt.
+    const tools = source && !hideSubTabs && <MatchTools {...matchTools} />
 
     if (!color) {
       return (
         <>
-          {brushPicker}
+          {tools}
           <div className={styles.emptyPrompt}>
             <h3>{source ? 'Click the photo to match a thread' : 'Start from a photo or a DMC number'}</h3>
             <p>
@@ -911,9 +914,10 @@ export default function ThreadStudio({
     const ready = !stale && named?.hex === color.hex
     return (
       <>
-        {brushPicker}
+        {tools}
         <ThreadMatchCard
           hex={color.hex}
+          corrected={corrected}
           threads={matchFailed ? null : latest}
           shown={shown}
           shownCatalogThread={shownCatalogThread}
@@ -1450,6 +1454,7 @@ export default function ThreadStudio({
     return (
       <ThreadMapPanel
         source={source}
+        correctionOn={matchTools.correct.on}
         pictureName={pictureName}
         state={threadMap.state}
         mode={threadMap.mode}
