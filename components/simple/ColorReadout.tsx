@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * One color, fully described: what it is, then how to make it in paint and in thread.
+ * One color in Paint: what it is, then how to mix it. Its thread match lives in Thread, one link away.
  * Every swatch here is itself a color you can open.
  */
 
@@ -14,13 +14,11 @@ import { solvePaint } from './solvePaint'
 import BasisNote from './BasisNote'
 import CollectionPicker from './CollectionPicker'
 import ColorUnderstanding from './ColorUnderstanding'
-import FlossImage from './FlossImage'
 import PaintPalette, { usePaintPalette } from './PaintPalette'
 import SavedNote from './SavedNote'
-import { closeThreads, describeThreadFit } from '@/lib/dmc/threadFit'
 import { describePaintFit, formatAmount, MODEL_CAVEAT, roundingNote } from '@/lib/paint/paintFit'
 import { originOf, pour, type PourOrigin } from './pour'
-import { SETTLE_MS, useCopy, useSettled, useThreadMatch } from './readoutHooks'
+import { SETTLE_MS, useCopy, useSettled } from './readoutHooks'
 import type { PickedColor } from './SimpleCanvas'
 import styles from './simple.module.css'
 
@@ -38,24 +36,26 @@ interface ColorReadoutProps {
   savedColor: SavedColor | null
   /** A saved color with this same hex, if any: saving again updates it. */
   existing: SavedColor | null
-  onSave: (result: Pick<SaveInput, 'name' | 'paint' | 'thread'>) => 'created' | 'updated' | null
+  /** Saves the paint side only; a thread already saved with this color is kept. */
+  onSave: (result: Pick<SaveInput, 'name' | 'paint'>) => 'created' | 'updated' | null
   onNote: (id: string, note: string) => boolean
   collections: Collection[]
   onToggleCollection: (colorId: string, collectionId: string, member: boolean) => boolean
   onCreateCollection: (colorId: string, name: string) => string | null
   onRecalculate: () => void
   onOpenColor: (hex: string, origin?: PourOrigin) => void
+  /** The same color in Thread. */
+  onMatchThread: () => void
 }
 
 export { originOf }
 
-export default function ColorReadout({ color, arrival, canSave, savedColor, existing, onSave, onNote, collections, onToggleCollection, onCreateCollection, onRecalculate, onOpenColor }: ColorReadoutProps) {
+export default function ColorReadout({ color, arrival, canSave, savedColor, existing, onSave, onNote, collections, onToggleCollection, onCreateCollection, onRecalculate, onOpenColor, onMatchThread }: ColorReadoutProps) {
   const settledHex = useSettled(color.hex, SETTLE_MS)
   const palette = usePaintPalette()
   const solveOptions = useMemo(() => getPaletteSolveOptions(palette), [palette])
   const [named, setNamed] = useState<{ hex: string; name: string } | null>(null)
   const [paint, setPaint] = useState<{ key: string; recipe: SpectralRecipe | null; failed: boolean } | null>(null)
-  const { threads, failed: threadFailed } = useThreadMatch(color.hex, settledHex)
   const [retry, setRetry] = useState(0)
   const paletteKey = JSON.stringify(solveOptions)
   const requestKey = `${settledHex}:${paletteKey}:${retry}`
@@ -99,14 +99,11 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
 
   const isCurrent = settledHex === color.hex
 
-  const primary = threads?.primary
-  const nearby = threads ? closeThreads(threads) : []
-  const ladder = threads?.familyLadder ?? []
   const ingredients = recipe?.ingredients.filter((ingredient) => ingredient.weight >= 0.005) ?? []
   const fit = recipe ? describePaintFit(recipe, paletteName) : null
   const keptEntry = savedColor ?? existing
-  const canKeep = canSave && !snapshot && isCurrent && (!!recipe || paintFailed) && (!!threads || threadFailed)
-  const threadFit = primary ? describeThreadFit(primary.deltaE00, primary.colorConfidence) : null
+  const canKeep = canSave && !snapshot && isCurrent && (!!recipe || paintFailed)
+  const savedThread = keptEntry?.attachments.thread
 
   return (
     <div className={styles.readout}>
@@ -123,9 +120,6 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
           <div className={styles.resultChip} style={{ backgroundColor: recipe?.predictedHex }}>
             <span>Paint</span>
           </div>
-        </div>
-        <div className={styles.resultChip} style={{ backgroundColor: primary?.hex }} role="img" aria-label={primary ? `DMC ${primary.number}, ${primary.hex}` : 'Thread match'}>
-          <span>{primary ? `DMC ${primary.number}` : 'Thread'}</span>
         </div>
       </div>
 
@@ -148,7 +142,6 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
               const outcome = onSave({
                 name,
                 paint: !snapshot && recipe && ingredients.length > 0 ? { paletteName, recipe } : undefined,
-                thread: primary ? { number: primary.number, name: primary.name, hex: primary.hex, deltaE00: primary.deltaE00, colorConfidence: primary.colorConfidence } : undefined,
               })
               if (outcome) setKept(outcome)
             }}
@@ -208,72 +201,9 @@ export default function ColorReadout({ color, arrival, canSave, savedColor, exis
         ) : <PaintPalette palette={palette} />}
       </section>
 
-      <section className={styles.section} aria-labelledby="thread-heading" aria-busy={!threads && !threadFailed}>
-        <div className={styles.sectionHead}>
-          <h3 id="thread-heading">Thread</h3>
-          {threadFit && <span>{threadFit.label}</span>}
-        </div>
-        {primary ? (
-          <div className={`${styles.threadBody} ${isCurrent ? '' : styles.stale}`}>
-            <FlossImage hex={primary.hex} className={styles.floss} />
-            <div className={styles.threadDetails}>
-              <button type="button" className={styles.threadPrimary} onClick={() => void copy(primary.number)} title="Copy DMC number">
-                <span>
-                  <strong>DMC {primary.number}</strong>
-                  <small>
-                    {primary.name}
-                    {primary.colorConfidence === 'approximate' && (
-                      <span title="DMC's own photo of this thread was unreliable, so this color may be visibly off."> · approximate color</span>
-                    )}
-                  </small>
-                </span>
-                <em>{copied === primary.number ? 'Copied' : 'Copy'}</em>
-              </button>
-
-              <details className={styles.resultDisclosure}>
-                <summary>Compare threads</summary>
-                {threadFit && <p className={styles.smallNote}>{threadFit.detail}</p>}
-                {nearby.length > 0 && (
-                  <div className={styles.chipRow}>
-                    <span className={styles.rowLabel}>Also close</span>
-                    {nearby.map((thread) => (
-                      <button key={thread.id} type="button" className={styles.chip} onClick={(event) => onOpenColor(thread.hex, originOf(event))} title={`DMC ${thread.number} · ${thread.name}`}>
-                        <i style={{ backgroundColor: thread.hex }} aria-hidden="true" />
-                        {thread.number}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {ladder.length > 1 && (
-                  <div className={styles.ladderRow}>
-                    <span className={styles.rowLabel}>Light to dark</span>
-                    <div className={styles.ladder}>
-                      {ladder.map((thread) => (
-                        <button
-                          key={thread.id}
-                          type="button"
-                          className={thread.id === primary.id ? styles.ladderCurrent : undefined}
-                          style={{ backgroundColor: thread.hex }}
-                          onClick={(event) => onOpenColor(thread.hex, originOf(event))}
-                          title={`DMC ${thread.number} · ${thread.name}`}
-                          aria-label={`DMC ${thread.number}, ${thread.name}`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <BasisNote topic="thread" />
-              </details>
-            </div>
-          </div>
-        ) : (
-          <p className={styles.pending}>{threadFailed ? "Thread matches are unavailable. Your paint recipe is still usable." : "Matching…"}</p>
-        )}
-        {primary && savedColor?.attachments.thread && savedColor.attachments.thread.number !== primary.number && (
-          <p className={styles.smallNote}>Saved with DMC {savedColor.attachments.thread.number}; the catalog now matches DMC {primary.number}.</p>
-        )}
-      </section>
+      <button type="button" className={styles.crossLink} onClick={onMatchThread}>
+        Match this in thread →{savedThread && <small>Saved with DMC {savedThread.number}</small>}
+      </button>
 
       <details className={`${styles.resultDisclosure} ${styles.resultMore}`}>
         <summary>Explore this color</summary>

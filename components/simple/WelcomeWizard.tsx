@@ -135,7 +135,7 @@ export default function WelcomeWizard({
         type="button"
         className={styles.wizardFrame}
         disabled={disabled}
-        aria-label={`Sample color from the wizard (${sample.hex}). Click to mix it.`}
+        aria-label={`Sample color from the wizard (${sample.hex}). Click to use it.`}
         onPointerMove={updateFromPointer}
         onPointerLeave={clearPointer}
         onPointerCancel={clearPointer}
@@ -181,7 +181,7 @@ export default function WelcomeWizard({
         <span className={styles.telemetrySwatch} style={{ backgroundColor: sample.hex }} aria-hidden="true" />
         <span className={styles.telemetryHex}>{sample.hex}</span>
         <span className={styles.telemetryMeta}>L* {sample.lightness} · {sample.temp}</span>
-        <span className={styles.telemetryHint}>{reticle ? 'click to mix' : 'hover to sample'}</span>
+        <span className={styles.telemetryHint}>{reticle ? 'click to use' : 'hover to sample'}</span>
       </figcaption>
     </figure>
   )

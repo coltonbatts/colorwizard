@@ -39,26 +39,7 @@ import { useThreadMap } from './useThreadMap'
 import type { FocusRegion } from './SimpleCanvas'
 import type { StudioTab, ThreadSavePayload } from './ThreadStudio'
 
-export const PHONE_VIEW_KEY = 'colorwizard-simple-phone-view'
-export type AppSection = 'color' | 'thread'
-
-export function loadSection(storage?: Pick<Storage, 'getItem'>): AppSection {
-  try {
-    const store = storage ?? window.localStorage
-    return store.getItem(PHONE_VIEW_KEY) === 'thread' ? 'thread' : 'color'
-  } catch {
-    return 'color'
-  }
-}
-
-export function storeSection(section: AppSection, storage?: Pick<Storage, 'setItem'>): void {
-  try {
-    const store = storage ?? window.localStorage
-    store.setItem(PHONE_VIEW_KEY, section === 'thread' ? 'thread' : 'all')
-  } catch {
-    /* the view is a convenience; a blocked store only means choosing it again next time */
-  }
-}
+export type AppSection = 'paint' | 'thread'
 
 export function snapshotFromPrefs(prefs: ThreadMapPrefs): ThreadMapControlSnapshot {
   return {
@@ -164,7 +145,7 @@ export function useThreadStudioState({
   peek,
   onSaveMapPull,
 }: UseThreadStudioStateOptions) {
-  const [section, setSection] = useState<AppSection>(initialSection ?? 'color')
+  const [section, setSection] = useState<AppSection>(initialSection ?? 'paint')
   const [threadTab, setThreadTab] = useState<StudioTab>('match')
   const [threadMapHistory, setThreadMapHistory] = useState<ThreadMapHistory>(() =>
     createThreadMapHistory(snapshotFromPrefs(DEFAULT_THREAD_MAP_PREFS)),
@@ -345,10 +326,6 @@ export function useThreadStudioState({
     const loaded = loadThreadMapPrefs()
     setThreadMapHistory(createThreadMapHistory(snapshotFromPrefs(loaded)))
   }, [])
-
-  useEffect(() => {
-    if (!initialSection) setSection(loadSection())
-  }, [initialSection])
 
   const threadMapBudget = threadMapMode === 'monochrome' ? threadMonoBudget : threadFullBudget
   const threadMapState = useThreadMap({
@@ -553,11 +530,6 @@ export function useThreadStudioState({
     setFocusRegion({ ...aligned, id: ++focusIdRef.current })
   }, [selectedThreadSlot, threadMap, threadMapOutline, threadMapOutlineMirror])
 
-  const selectSection = useCallback((next: AppSection) => {
-    setSection(next)
-    storeSection(next)
-  }, [])
-
   const resetForNewPicture = useCallback(() => {
     setSelectedThreadSlot(null)
     setHoveredThreadSlot(null)
@@ -613,7 +585,7 @@ export function useThreadStudioState({
 
   return {
     section,
-    selectSection,
+    setSection,
     threadTab,
     setThreadTab,
     isPhone,

@@ -2,13 +2,15 @@
 
 /**
  * ColorWizard, the simplest version of itself.
- * Open a picture. Click any color. See what it is, how to mix it, and which thread matches.
- * Or press P to plan the whole picture: N piles of paint, and where each goes.
+ * Two equal tools over one picture and one library. Paint: click a color for its recipe, or press P
+ * to plan the whole picture. Thread: click a color for its DMC match, or map the whole picture.
+ * The welcome asks which one; after that each tool shows only its own work.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { averageColorAt, DEMO_PICTURE, firstSamplePixel } from '@/lib/demoPicture'
+import WelcomeDoors, { type Incoming } from './WelcomeDoors'
 import WelcomeWizard from './WelcomeWizard'
 import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
@@ -79,7 +81,7 @@ function colorFromHex(hex: string): PickedColor | null {
 }
 
 export interface SimpleAppProps {
-  /** Opens directly in Color or Thread mode (used by `/thread`). */
+  /** Opens directly in Paint or Thread, skipping the welcome (used by `/thread`). */
   initialSection?: AppSection
 }
 
@@ -106,6 +108,12 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const [opening, setOpening] = useState(false)
   const [entryOpen, setEntryOpen] = useState(false)
   const openRequestRef = useRef(0)
+  // The welcome shows until a tool is chosen.
+  const [home, setHome] = useState(!initialSection)
+  // A picture or color that arrived on the welcome before a tool was chosen.
+  const [incoming, setIncoming] = useState<Incoming | null>(null)
+  // The tool the file chooser was opened from; null when it was opened from anywhere else.
+  const chooserSectionRef = useRef<AppSection | null>(null)
 
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
@@ -121,6 +129,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     peek,
     onSaveMapPull: lib.saveThreadMapPull,
   })
+
+  const atWelcome = home && !originalSource && !color
 
   const source = thread.isThreadSection ? originalSource : canvasSetup.paintingSource
 
@@ -203,13 +213,21 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     setSelectedThreadSlot,
     selectSlotAtPoint,
     setThreadTab,
+    setSection,
   } = thread
+
+  const enterSection = useCallback((next: AppSection) => {
+    setHome(false)
+    setIncoming(null)
+    setSection(next)
+  }, [setSection])
 
   /** Opens a picture; resolves to its pixel buffer, or null if it failed or a newer choice won. */
   const openPicture = useCallback(async (
     decode: () => Promise<HTMLImageElement>,
     name: string,
     key?: () => Promise<string | null>,
+    section?: AppSection,
   ): Promise<HTMLCanvasElement | null> => {
     const request = ++openRequestRef.current
     setOpening(true)
@@ -218,6 +236,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       const [image, pictureKey] = await Promise.all([decode(), key?.() ?? null])
       const buffer = await createSourceBuffer(image, isMemoryConstrained() ? MAX_DIMENSION_CONSTRAINED : MAX_DIMENSION)
       if (request !== openRequestRef.current) return null
+      if (section) enterSection(section)
       setOriginalSource(buffer)
       restoreForPicture(pictureKey)
       setPictureId((id) => id + 1)
@@ -239,9 +258,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     } finally {
       if (request === openRequestRef.current) setOpening(false)
     }
-  }, [resetForNewPicture, restoreForPicture, setSavedColor])
+  }, [enterSection, resetForNewPicture, restoreForPicture, setSavedColor])
 
-  const openFile = useCallback(async (file: File | null | undefined) => {
+  /** `section` is the tool the file was opened for; without one, the welcome asks and an open tool keeps it. */
+  const openFile = useCallback(async (file: File | null | undefined, section?: AppSection | null) => {
     if (!file) return
     if (!file.type.startsWith('image/')) {
       ++openRequestRef.current
@@ -249,12 +269,20 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       setError('That file isn’t a picture.')
       return
     }
-    await openPicture(() => decodeImageFile(file), file.name, () => canvasPictureKey(file))
-  }, [openPicture])
+    if (atWelcome && !section) {
+      // The newest choice wins: stop waiting for a picture that is still opening.
+      ++openRequestRef.current
+      setOpening(false)
+      setError(null)
+      setIncoming({ kind: 'picture', file })
+      return
+    }
+    await openPicture(() => decodeImageFile(file), file.name, () => canvasPictureKey(file), section ?? undefined)
+  }, [atWelcome, openPicture])
 
   // The demo opens a real picture with a first sample already taken, as if it had been clicked.
-  const openDemo = async (origin?: PourOrigin) => {
-    const buffer = await openPicture(() => decodeImage(DEMO_PICTURE.src), DEMO_PICTURE.name, async () => DEMO_PICTURE.src)
+  const openDemo = async (section: AppSection) => {
+    const buffer = await openPicture(() => decodeImage(DEMO_PICTURE.src), DEMO_PICTURE.name, async () => DEMO_PICTURE.src, section)
     const ctx = buffer?.getContext('2d', { willReadFrequently: true })
     if (!buffer || !ctx) return
     const { x, y } = firstSamplePixel(buffer.width, buffer.height)
@@ -263,12 +291,16 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     const area = ctx.getImageData(left, top, Math.min(buffer.width - left, 2 * radius + 1), Math.min(buffer.height - top, 2 * radius + 1))
     const rgb = averageColorAt(area.data, area.width, area.height, x - left, y - top, radius)
     setPoint({ x, y, radius })
-    arrive(origin)
+    arrive(undefined)
     setColor({ rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() })
     setThreadTab('match')
   }
 
-  const choosePicture = useCallback(() => fileInputRef.current?.click(), [])
+  const choosePictureFor = useCallback((section: AppSection | null) => {
+    chooserSectionRef.current = section
+    fileInputRef.current?.click()
+  }, [])
+  const choosePicture = useCallback(() => choosePictureFor(null), [choosePictureFor])
 
   const arrive = useCallback((origin: PourOrigin | undefined) => {
     setArrival(origin ? (current) => ({ id: (current?.id ?? 0) + 1, origin }) : null)
@@ -362,7 +394,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   }, [openColor])
 
   const changeSection = (next: AppSection) => {
-    thread.selectSection(next)
+    enterSection(next)
     canvasSetup.closeSetup()
     if (next === 'thread') {
       setPeek(false)
@@ -370,6 +402,24 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       setProcessMode(false)
       setEntryOpen(false)
     }
+  }
+
+  const placeIncoming = (section: AppSection) => {
+    if (!incoming) return
+    setIncoming(null)
+    if (incoming.kind === 'picture') {
+      void openFile(incoming.file, section)
+      return
+    }
+    enterSection(section)
+    openColor(incoming.hex)
+    setThreadTab('match')
+  }
+
+  // The same color in the other tool. The picture and the sample stay as they are.
+  const matchInThread = () => {
+    changeSection('thread')
+    setThreadTab('match')
   }
 
   const handleOpenSaved = (entry: SavedColor, origin?: PourOrigin) => {
@@ -395,10 +445,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       filter={lib.collectionFilter}
       onFilter={lib.setCollectionFilter}
       onOpen={(entry, origin) => {
-        openColor(entry.hex, origin)
-        lib.setSavedColor(entry)
-        setPlanMode(false)
-        setProcessMode(false)
+        // From the welcome, a color saved only as a thread opens in Thread; any other opens in Paint.
+        if (atWelcome) enterSection(entry.attachments.thread && !entry.attachments.paint ? 'thread' : 'paint')
+        handleOpenSaved(entry, origin)
       }}
       onRemove={lib.handleRemoveColor}
       onDeleteCollection={lib.handleDeleteCollection}
@@ -446,7 +495,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         return
       } else if (event.key.toLowerCase() === 'v') {
         setValueView((on) => !on)
-      } else if (event.key.toLowerCase() === 'p' && source) {
+      } else if (event.key.toLowerCase() === 'p' && source && !thread.isThreadSection) {
         closeSetup()
         setPeek(false)
         setProcessMode(false)
@@ -458,6 +507,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       } else if (event.key.toLowerCase() === 'q') {
         setSquint(true)
       } else if (event.key === 'Escape') {
+        setIncoming(null)
         setMarkTool(null)
         setSelectedPile(null)
         setSelectedThreadSlot((cur) => {
@@ -506,6 +556,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     source,
     stepSelectedSlot,
     thread.isThreadMapActive,
+    thread.isThreadSection,
     thread.threadMap,
     undoThreadMap,
   ])
@@ -517,15 +568,16 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       accept="image/*"
       hidden
       onChange={(event) => {
-        void openFile(event.target.files?.[0])
+        void openFile(event.target.files?.[0], chooserSectionRef.current)
+        chooserSectionRef.current = null
         event.target.value = ''
       }}
     />
   )
 
   const modeSwitch = (
-    <div className={threadStyles.modeSwitch} role="group" aria-label="Section">
-      <button type="button" aria-pressed={!thread.isThreadSection} onClick={() => changeSection('color')}>Color</button>
+    <div className={threadStyles.modeSwitch} role="group" aria-label="Tool">
+      <button type="button" aria-pressed={!thread.isThreadSection} onClick={() => changeSection('paint')}>Paint</button>
       <button type="button" aria-pressed={thread.isThreadSection} onClick={() => changeSection('thread')}>Thread</button>
     </div>
   )
@@ -548,6 +600,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     onDeleteCollection: lib.handleDeleteCollection,
     onOpenSaved: (entry: SavedColor) => handleOpenSaved(entry),
     onChoosePicture: choosePicture,
+    onMixInPaint: () => changeSection('paint'),
     valueView,
     onToggleValueView: () => setValueView((on) => !on),
     libraryTools,
@@ -562,25 +615,30 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     </>
   )
 
-  // Within reach of the thumb. The full readout and the Thread view are one tap apart, and the choice is remembered.
+  // Within reach of the thumb. Paint and Thread are one tap apart.
   const phoneBar = thread.isPhone && (
     <div className={styles.phoneBar}>
       {thread.phoneThreadView && <button type="button" className={styles.phoneOpen} onClick={choosePicture}>Open…</button>}
-      <div className={styles.viewSwitch} role="group" aria-label="What to show">
-        <button type="button" aria-pressed={!thread.phoneThreadView} onClick={() => changeSection('color')}>All details</button>
+      <div className={styles.viewSwitch} role="group" aria-label="Tool">
+        <button type="button" aria-pressed={!thread.phoneThreadView} onClick={() => changeSection('paint')}>Paint</button>
         <button type="button" aria-pressed={thread.phoneThreadView} onClick={() => changeSection('thread')}>Thread</button>
       </div>
     </div>
   )
 
+  // Only with nothing open, so going back to the welcome never loses work.
+  const brand = source || color
+    ? <span className={styles.wordmarkSmall}>ColorWizard</span>
+    : <button type="button" className={`${styles.wordmarkSmall} ${styles.wordmarkHome}`} title="Back to the welcome" onClick={() => setHome(true)}>ColorWizard</button>
+
   if (!source && !color) {
-    if (thread.isThreadSection) {
+    if (!atWelcome && thread.isThreadSection) {
       return (
         <main id="main-content" className={`${styles.app} ${threadStyles.standaloneApp} ${isDragging ? styles.dragging : ''}`}>
           {fileInput}
           <header className={threadStyles.standaloneHeader}>
             <div className={threadStyles.standaloneBrand}>
-              <span className={styles.wordmarkSmall}>ColorWizard</span>
+              {brand}
               {modeSwitch}
             </div>
             <div className={threadStyles.standaloneActions}>
@@ -594,40 +652,38 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         </main>
       )
     }
+  }
 
+  if (atWelcome) {
     return (
       <main id="main-content" className={`${styles.app} ${styles.welcome} ${isDragging ? styles.dragging : ''}`}>
         {fileInput}
         <div className={styles.welcomeBody}>
-          <WelcomeWizard disabled={opening} onPickColor={openTyped} />
+          <WelcomeWizard disabled={opening} onPickColor={(hex) => { setError(null); setIncoming({ kind: 'color', hex }) }} />
 
           <div className={styles.welcomeCopy}>
             <header className={styles.welcomeMasthead}>
               <h1 className={styles.welcomeMark}>ColorWizard</h1>
             </header>
 
-            <p className={styles.welcomeSub}>
-              Drop a picture anywhere and click any color. Get paint recipes, whole-picture mix plans, and matching DMC thread, all on your device.
-            </p>
-
-            <div className={styles.welcomeActions}>
-              <button type="button" className={styles.primaryButton} onClick={choosePicture}>
-                <span>{opening ? 'Opening…' : 'Open a picture'}</span>
-                <span className={styles.primaryArrow} aria-hidden="true">→</span>
-              </button>
-              <button type="button" className={styles.welcomeDemo} disabled={opening} onClick={() => void openDemo()}>
-                Try a demo
-              </button>
-            </div>
+            <WelcomeDoors
+              incoming={incoming}
+              opening={opening}
+              onOpen={choosePictureFor}
+              onDemo={(section) => void openDemo(section)}
+              onPlace={placeIncoming}
+              onCancel={() => setIncoming(null)}
+            />
+            <p className={styles.welcomePrivacy}>Drop a picture anywhere. It stays on your device.</p>
 
             {(error || opening || isDragging) && (
               <p className={styles.welcomeFeedback} role={error ? 'alert' : 'status'}>
-                {error ?? (opening ? 'Opening picture…' : 'Drop your picture anywhere to open it.')}
+                {error ?? (opening ? 'Opening picture…' : 'Drop your picture anywhere.')}
               </p>
             )}
 
             <div className={styles.welcomeTools}>
-              <button type="button" onClick={() => changeSection('thread')}>DMC Thread Studio</button>
+              <button type="button" onClick={() => changeSection('thread')}>Browse DMC threads</button>
               <details className={styles.libraryDisclosure}>
                 <summary>Library</summary>
                 <div className={styles.libraryContents}>
@@ -874,7 +930,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       </SimpleCanvas> : (
         <div className={styles.recoveredStage}>
           <p>{lib.savedColor ? (thread.isThreadSection ? 'Saved DMC thread' : 'Saved color & recipe') : 'No picture open'}</p>
-          <p className={styles.smallNote}>Open a picture to sample more colors.</p>
+          <p className={styles.smallNote}>{color ? 'Open a picture to sample more colors.' : 'Open a picture to start, or type a color.'}</p>
           <button type="button" className={styles.primaryButton} onClick={choosePicture}>Open picture</button>
         </div>
       )}
@@ -900,6 +956,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
                 {color
                   ? <ThreadView hex={color.hex} savedColor={lib.savedColor} existing={lib.findExistingByHex(color.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} />
                   : <p className={styles.threadEmpty}>Tap the picture to find a thread.<small>Hold and slide to aim with the loupe.</small></p>}
+                {color && <button type="button" className={styles.crossLink} onClick={() => changeSection('paint')}>Mix this in paint →</button>}
                 {savedList}
               </>
             ) : (
@@ -922,9 +979,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
           <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={thread.setThreadTab} />
         </aside>
       ) : (
-      <aside className={`${styles.panel} ${styles.colorPanel}`} aria-label={canvasSetup.setupOpen ? 'Canvas setup' : planMode ? 'Plan' : processMode ? 'Painting process' : 'Color'}>
+      <aside className={`${styles.panel} ${styles.colorPanel}`} aria-label={canvasSetup.setupOpen ? 'Canvas setup' : planMode ? 'Plan' : processMode ? 'Painting process' : 'Paint'}>
         <div className={styles.toolbar}>
-          {!thread.isPhone && <span className={styles.wordmarkSmall}>ColorWizard</span>}
+          {!thread.isPhone && brand}
           {!thread.isPhone && modeSwitch}
           <div className={styles.toolbarButtons}>
             <button type="button" onClick={choosePicture} title="Open a picture (⌘O)">Open…</button>
@@ -984,9 +1041,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               onCreateCollection={lib.createAndAssignCollection}
               onRecalculate={() => lib.setSavedColor(null)}
               onOpenColor={openColor}
+              onMatchThread={matchInThread}
             />
           ) : (
-            <p className={styles.emptyReadout}>Pick a color from the picture.</p>
+            <p className={styles.emptyReadout}>{source ? 'Pick a color from the picture.' : 'Your recipe will appear here.'}</p>
           )}
         </div>
 

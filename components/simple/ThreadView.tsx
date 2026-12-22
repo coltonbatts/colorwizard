@@ -44,7 +44,7 @@ interface ThreadCardProps {
 /** The card itself, with no lookups, so its markup can be tested. */
 export function ThreadCard({ hex, threads, shown, stale, failed, copied, saveLabel, canSave, onCopy, onSave, onChoose }: ThreadCardProps) {
   if (!threads || !shown) {
-    return <p className={styles.threadWaiting} role={failed ? 'alert' : 'status'}>{failed ? 'Thread matches are unavailable. Your paint recipe is still usable.' : 'Matching…'}</p>
+    return <p className={styles.threadWaiting} role={failed ? 'alert' : 'status'}>{failed ? 'Thread matches are unavailable.' : 'Matching…'}</p>
   }
 
   const fit = describeThreadFit(shown.deltaE00, shown.colorConfidence)

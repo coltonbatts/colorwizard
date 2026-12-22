@@ -55,6 +55,7 @@ import type { ThreadMapSwapPreview } from './threadMapCanvas'
 import ThreadMapPanel from './ThreadMapPanel'
 import type { ShownThread } from './ThreadView'
 import type { ThreadMapState } from './useThreadMap'
+import appStyles from './simple.module.css'
 import styles from './threadStudio.module.css'
 
 export type StudioTab = 'match' | 'map' | 'browse' | 'tray'
@@ -640,6 +641,8 @@ interface ThreadStudioProps {
   onDeleteCollection: (collectionId: string) => void
   onOpenSaved: (entry: SavedColor) => void
   onChoosePicture: () => void
+  /** The sampled color in Paint. */
+  onMixInPaint: () => void
   valueView: boolean
   onToggleValueView: () => void
   libraryTools: ReactNode
@@ -670,6 +673,7 @@ export default function ThreadStudio({
   onDeleteCollection,
   onOpenSaved,
   onChoosePicture,
+  onMixInPaint,
   valueView,
   onToggleValueView,
   libraryTools,
@@ -893,39 +897,42 @@ export default function ThreadStudio({
 
     const ready = !stale && named?.hex === color.hex
     return (
-      <ThreadMatchCard
-        hex={color.hex}
-        threads={matchFailed ? null : latest}
-        shown={shown}
-        shownCatalogThread={shownCatalogThread}
-        closestOwned={closestOwnedForMatch}
-        stale={stale}
-        failed={matchFailed}
-        copied={!!shown && copied === shown.number}
-        savedInTray={!!shown && allTrayNumbers.has(shown.number)}
-        inBox={!!shown && stash.includes(shown.number)}
-        canSave={canSave && ready}
-        runSavedCount={runSaved?.hex === color.hex ? runSaved.count : null}
-        onCopy={() => { if (shown) void copy(shown.number) }}
-        onSave={() => {
-          if (!shown) return
-          onSaveThread(toSavePayload(shown), {
-            sampleHex: color.hex,
-            colorName: named?.name || shown.name,
-            collectionId: activeCollection?.id ?? null,
-          })
-        }}
-        onSaveRun={(runThreads) => {
-          const added = onSaveThreadsBatch(
-            runThreads.map((t) => toSavePayload(t, t.deltaE00)),
-            { collectionId: activeCollection?.id ?? null },
-          )
-          if (added > 0) setRunSaved({ hex: color.hex, count: added })
-        }}
-        onToggleBox={toggleStash}
-        onChoose={(next) => setChosen({ hex: color.hex, thread: next })}
-        onInspectInBrowse={inspectInBrowse}
-      />
+      <>
+        <ThreadMatchCard
+          hex={color.hex}
+          threads={matchFailed ? null : latest}
+          shown={shown}
+          shownCatalogThread={shownCatalogThread}
+          closestOwned={closestOwnedForMatch}
+          stale={stale}
+          failed={matchFailed}
+          copied={!!shown && copied === shown.number}
+          savedInTray={!!shown && allTrayNumbers.has(shown.number)}
+          inBox={!!shown && stash.includes(shown.number)}
+          canSave={canSave && ready}
+          runSavedCount={runSaved?.hex === color.hex ? runSaved.count : null}
+          onCopy={() => { if (shown) void copy(shown.number) }}
+          onSave={() => {
+            if (!shown) return
+            onSaveThread(toSavePayload(shown), {
+              sampleHex: color.hex,
+              colorName: named?.name || shown.name,
+              collectionId: activeCollection?.id ?? null,
+            })
+          }}
+          onSaveRun={(runThreads) => {
+            const added = onSaveThreadsBatch(
+              runThreads.map((t) => toSavePayload(t, t.deltaE00)),
+              { collectionId: activeCollection?.id ?? null },
+            )
+            if (added > 0) setRunSaved({ hex: color.hex, count: added })
+          }}
+          onToggleBox={toggleStash}
+          onChoose={(next) => setChosen({ hex: color.hex, thread: next })}
+          onInspectInBrowse={inspectInBrowse}
+        />
+        <button type="button" className={appStyles.crossLink} onClick={onMixInPaint}>Mix this in paint →</button>
+      </>
     )
   }
 

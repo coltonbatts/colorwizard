@@ -188,56 +188,72 @@
   white-space: nowrap;
 }
 
-.welcomeSub {
+/* ---------- Organic Controls ---------- */
+
+.doorsQuestion {
   margin: 0;
-  max-width: 34ch;
   font-family: var(--s-serif);
-  font-size: clamp(19px, 1.8vw, 22px);
-  line-height: 1.42;
+  font-size: clamp(24px, 2.4vw, 30px);
+  font-weight: 400;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.doorsQuestion:focus {
+  outline: none;
+}
+
+/* Two doors of one size: neither craft is the add-on. */
+.doors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  width: 100%;
+  margin-top: 18px;
+}
+
+.door {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid rgba(25, 22, 20, 0.22);
+  border-radius: 6px;
+  background: rgba(250, 246, 238, 0.65);
+}
+
+.door h3 {
+  margin: 0;
+  font-family: var(--s-serif);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.door p {
+  flex: 1;
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.45;
   color: var(--s-ink-2);
 }
 
-/* ---------- Organic Controls ---------- */
-
-.welcomeActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 12px;
-  margin-top: clamp(22px, 3vh, 32px);
-}
-
-.welcomeActions .primaryButton {
-  min-width: 184px;
-  min-height: 46px;
-  gap: 14px;
-  padding: 10px 24px;
+.door .primaryButton,
+.door .welcomeDemo {
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
   border-radius: 999px;
-  background: var(--s-ink);
-  border: 1px solid var(--s-ink);
-  color: #f7f2e8 !important;
   font-family: var(--s-sans);
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: -0.005em;
-  box-shadow: 0 1px 2px rgba(25, 22, 20, 0.14);
-  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
-.welcomeActions .primaryButton:hover {
+.door .primaryButton:hover {
   background: var(--welcome-vermilion);
   border-color: var(--welcome-vermilion);
-  box-shadow: 0 2px 8px rgba(185, 54, 41, 0.22);
-}
-
-.welcomeActions .primaryButton:active {
-  transform: translateY(1px);
-}
-
-.primaryArrow {
-  font-family: var(--s-mono);
-  font-size: 14px;
-  line-height: 1;
 }
 
 .welcomeDemo {
@@ -259,6 +275,12 @@
 .welcomeDemo:hover {
   background: #faf6ee;
   border-color: rgba(25, 22, 20, 0.48);
+}
+
+.welcomePrivacy {
+  margin: 14px 0 0;
+  font-size: 13px;
+  color: var(--s-ink-2);
 }
 
 .welcomeFeedback {
@@ -400,17 +422,28 @@
   }
 
   .welcomePlate {
-    width: min(100%, 310px);
+    width: min(56%, 210px);
     margin: 0 auto;
   }
 
-  .welcomeSub {
-    font-size: 17px;
+  /* Nothing hovers on a phone, and the caption has to stay on one line under the smaller plate. */
+  .telemetryHint {
+    display: none;
   }
 
-  .welcomeActions {
+  .wizardTelemetry {
+    white-space: nowrap;
     justify-content: center;
-    margin-top: 18px;
+  }
+
+  .doors {
+    gap: 10px;
+    margin-top: 12px;
+    text-align: left;
+  }
+
+  .door {
+    padding: 14px 12px;
   }
 
   .welcomeTools {
@@ -752,6 +785,41 @@
   font-weight: 500;
 }
 
+.wordmarkHome {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--s-serif) !important;
+  font-size: 20px !important;
+}
+
+/* From one tool to the other, with the same color. */
+.crossLink {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 14px;
+  color: var(--s-ink-2);
+}
+
+.crossLink:hover {
+  color: var(--s-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.crossLink small {
+  font-size: 12px;
+}
+
 .toolbarButtons {
   display: flex;
   flex-wrap: wrap;
@@ -938,62 +1006,6 @@
   font-size: 13px;
 }
 
-.threadBody {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
-}
-
-/* The template is 109×834; keep its proportions. */
-.floss {
-  display: block;
-  width: 56px;
-  height: auto;
-  aspect-ratio: 109 / 834;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18));
-}
-
-.threadDetails {
-  min-width: 0;
-}
-
-.threadPrimary {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid var(--s-rule);
-  border-radius: 6px;
-  background: var(--s-white);
-  text-align: left;
-}
-
-.threadPrimary:hover {
-  border-color: var(--s-ink);
-}
-
-.threadPrimary strong {
-  display: block;
-  font-family: var(--s-mono);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.threadPrimary small {
-  display: block;
-  font-size: 13px;
-  color: var(--s-ink-2);
-}
-
-.threadPrimary em {
-  font-size: 12px;
-  font-style: normal;
-  color: var(--s-ink-3);
-}
-
 .rowLabel {
   display: block;
   flex-basis: 100%;
@@ -1030,28 +1042,6 @@
   height: 14px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
-}
-
-.ladderRow {
-  margin-top: 14px;
-}
-
-.ladder {
-  display: flex;
-  gap: 2px;
-}
-
-.ladder button {
-  flex: 1;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-}
-
-.ladder .ladderCurrent {
-  outline: 2px solid var(--s-ink);
-  outline-offset: 1px;
 }
 
 .saveButton {
@@ -1162,15 +1152,6 @@
 
   .saved {
     padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .threadBody {
-    grid-template-columns: 40px minmax(0, 1fr);
-    gap: 14px;
-  }
-
-  .floss {
-    width: 40px;
   }
 
   /* Phones can't hover, so removal is always reachable. */
@@ -2531,9 +2512,6 @@
 }
 
 .resultSwatches {
-  display: grid;
-  grid-template-columns: 3fr 1fr;
-  gap: 2px;
   border-radius: 9px;
   overflow: hidden;
   background: #e4e7e3;

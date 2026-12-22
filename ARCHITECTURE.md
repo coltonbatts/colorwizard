@@ -21,7 +21,7 @@ ColorWizard ships as both a **static web app** (Vercel, `output: 'export'` in pr
 - **Asset paths (`next.config.js`):** `COLORWIZARD_DESKTOP_BUILD=1` sets `assetPrefix: '.'` so Tauri's static export resolves assets relatively.
 
 ### Where to Build
-- **Simple web app (`components/simple/`):** The **active feature surface**. Owns unified single-color analysis, spectral paint recipes, Whole-Picture Paint Plan + exports (printable cards, Procreate `.swatches`), Painting Process, Canvas Setup + painting packet, and DMC Thread Studio / Thread Map.
+- **Simple web app (`components/simple/`):** The **active feature surface**. Two equal tools chosen on the welcome: **Paint** (single-color analysis, spectral paint recipes, Whole-Picture Paint Plan + exports (printable cards, Procreate `.swatches`), Painting Process, Canvas Setup + painting packet) and **Thread** (DMC Thread Studio / Thread Map).
 - **Desktop Workbench (`components/workbench/`, `components/desktop/`, `src-tauri/`):** The **shipped Tauri v1 workspace** (project gallery, local SQLite persistence, canvas overlays, MixLab). Keep it stable and backward-compatible; web-only Simple workflows are intentionally not wired into it.
 
 ---
@@ -76,7 +76,7 @@ Supporting painting modules: `lib/paint/process/` (underpainting stages) and `li
 | --- | --- | --- | --- |
 | **Simple Library** | Browser `localStorage` | `colorwizard-simple-library-v2` (`lib/colorLibrary.ts`), one-way read migration from `colorwizard-simple-saved` (`lib/simpleSavedColors.ts`) | **Strict parse / never overwrite unreadable:** corrupt data keeps storage untouched and disables save/restore. JSON backup/restore in `lib/libraryBackup.ts` merges without deleting. |
 | **Simple Canvas Setup** | Browser `localStorage` | `colorwizard-canvas-setup-v1` (`lib/paint/canvasSetup.ts`) | Keyed by SHA-256 of image bytes; strict validation returns `null` rather than a partial draft. |
-| **Simple Thread Map & UI prefs** | Browser `localStorage` | `colorwizard-simple-thread-map-prefs` (`lib/dmc/map/prefs.ts`), `colorwizard-simple-plan-budget` (`SimpleApp.tsx`), `colorwizard-simple-phone-view` (`useThreadStudioState.ts`) | Corrupt values are ignored safely; locks/swaps/history stay session-only. |
+| **Simple Thread Map & UI prefs** | Browser `localStorage` | `colorwizard-simple-thread-map-prefs` (`lib/dmc/map/prefs.ts`), `colorwizard-simple-plan-budget` (`SimpleApp.tsx`) | Corrupt values are ignored safely; locks/swaps/history stay session-only. |
 | **Workbench Stores** | Zustand `persist` (`lib/store/storage.ts`) | `lib/store/` (`useSessionStore`, `useCanvasStore`, `usePaletteStore`, `usePaintPaletteStore`, `useCalibrationStore`, `useLayoutStore`, `useDmcStore`, `useStitchStore`) | `useDmcStore` (`colorwizard-dmc-inventory`) is shared with Thread Studio's owned-skein box. |
 | **Desktop Projects & State** | Tauri v2 + SQLite (`colorwizard.db`) | `src-tauri/src/commands.rs`, `lib/desktop/tauriClient.ts`, `components/desktop/TauriPersistence.tsx` | Managed `OnceCell<SqlitePool>` with WAL mode, `foreign_keys = ON`, and transactional saves (atomic delete+insert rollback on failure). Native image fallback reads (`cw_read_file_as_data_url`) allowlist image extensions and enforce a 50 MB size cap. |
 

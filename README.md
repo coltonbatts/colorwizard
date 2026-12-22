@@ -8,9 +8,9 @@
 
 ## Try it
 
-1. Choose **Try a demo picture** to open Hokusai’s *Umezawa Manor* with a color already selected, or choose **Open…** to use your own reference. You can also drag in or paste an image.
-2. Click or tap the picture to sample a color. Use the loupe for detail, switch on **Value** to see the picture in grayscale, or use **Type a color** to start with a hex code.
-3. Explore the color’s lightness, chroma, temperature, and relationships. Scroll to **Paint** or **Thread** for a material match, or **Save color** to keep it for later.
+1. Choose **Paint** or **Thread**, then **Open a picture** or **Try a demo** (Hokusai’s *Umezawa Manor*, with a color already selected). You can also drag in or paste an image, and ColorWizard asks which tool it is for.
+2. Click or tap the picture to sample a color. Use the loupe for detail, or switch on **Value** to see the picture in grayscale. In Paint, **Color…** starts from a hex code.
+3. Paint gives the color’s mixing recipe; Thread gives its closest DMC match. One link carries the same color across, and both save to the same library.
 
 Reference images are processed on your device. The web app requires no account or image upload. Saved colors, notes, collections, and attached paint and thread results stay in the current browser profile. You can download a JSON backup and restore it in another browser.
 

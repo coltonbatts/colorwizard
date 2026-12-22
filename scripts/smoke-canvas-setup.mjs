@@ -31,7 +31,10 @@ const attachErrors = (page) => {
 const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key))?.draft, key)
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const openImage = async (page, file = reference) => {
+  // The welcome asks which tool a picture is for; an open tool keeps it.
+  const asks = await page.getByRole('heading', { name: 'What are you making?' }).count()
   await page.locator('input[type=file][accept="image/*"]').setInputFiles(file)
+  if (asks) await page.getByRole('button', { name: 'Open in Paint', exact: true }).click()
   await page.locator(stageSelector).waitFor()
 }
 const gridPixel = async (page, x, y) => page.locator(stageSelector).evaluate((canvas, { x, y }) => (
@@ -164,7 +167,7 @@ try {
   await page.waitForFunction(() => window.__didPrint)
   assert.doesNotMatch(await sheet.textContent(), /Browser test only|Accepted for batching/)
   const letterPacket = await sheet.textContent()
-  assert.match(letterPacket, /The Core six · 8 piles/)
+  assert.match(letterPacket, /The Core six \+ Burnt Sienna · 8 piles/)
   const closePrint = async () => {
     await page.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__didPrint = false })
     await sheet.waitFor({ state: 'detached' })

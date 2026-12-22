@@ -73,9 +73,26 @@ async function pick(page, fraction, touch, expected, verifyPixel = true) {
   else await page.mouse.click(box.x + box.width * fraction, box.y + box.height / 2)
 }
 
+// A file that arrives on the welcome waits for a tool; one that arrives in an open tool stays in it.
+async function openIn(page, tool, file) {
+  const asks = await page.getByRole('heading', { name: 'What are you making?' }).count()
+  await page.setInputFiles('input[type=file][accept="image/*"]', file)
+  if (asks) await page.getByRole('button', { name: `Open in ${tool}`, exact: true }).click()
+}
+
 async function openTerracotta(page) {
-  await page.setInputFiles('input[type=file][accept="image/*"]', terracottaFixture)
+  await openIn(page, 'Paint', terracottaFixture)
   await canvas(page).waitFor({ state: 'visible' })
+}
+
+/** The first color on a page with nothing open: the wizard's color, placed in Paint, then a typed one. */
+async function typeFirst(page, touch, hex) {
+  await tap(page, page.getByRole('button', { name: /^Sample color from the wizard/ }), touch)
+  await tap(page, page.getByRole('button', { name: 'Use in Paint', exact: true }), touch)
+  await tap(page, page.getByRole('button', { name: 'Color…', exact: true }), touch)
+  const input = page.getByLabel('Color as a hex code')
+  if (hex) { await input.fill(hex); await input.press('Enter') }
+  return input
 }
 
 async function upload(page, file, touch) {
@@ -98,7 +115,7 @@ async function saveAndRead(page, touch, hex) {
   const recipe = entry.attachments.paint.recipe
   assert.equal(entry.attachments.paint.kind, 'spectral')
   assert.equal(recipe.predictedHex, shown.predicted)
-  assert.match(entry.attachments.thread.number, /^[A-Z0-9]+$/i, 'The thread match was not kept')
+  assert.equal(entry.attachments.thread, undefined, 'Paint saved a thread nobody was shown')
   for (const ingredient of recipe.ingredients) {
     if (ingredient.weight < .005) continue
     assert.ok(shown.ingredients.includes(ingredient.pigment.name), 'Saved ingredient differs from the displayed recipe')
@@ -131,7 +148,8 @@ async function touchGestures(page) {
   await dispatch('touchEnd', [])
   assert.equal(await hexReadout(page).innerText(), before, 'Pan accidentally changed the sample')
   await fit.tap()
-  assert.equal(await fit.innerText(), 'Fit')
+  // The view glides back over about a quarter of a second.
+  await page.waitForFunction(() => document.querySelector('[title="Fit to window (0)"]')?.textContent.trim() === 'Fit')
   await dispatch('touchStart', [touch(1, box.x + box.width * .35, y)])
   await page.waitForTimeout(450) // deliberate long press, longer than the gesture threshold
   assert.equal(await hexReadout(page).innerText(), '#C65D3B', 'Long press did not sample')
@@ -227,33 +245,26 @@ async function demoFlow(name, options) {
   const issues = watch(page)
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
-    await tap(page, page.getByRole('button', { name: 'Try a demo picture', exact: true }), options.hasTouch)
+    await tap(page, page.getByRole('button', { name: 'Try a demo in Paint', exact: true }), options.hasTouch)
     await canvas(page).waitFor({ state: 'visible' })
     await hexReadout(page).waitFor()
     const hex = await hexReadout(page).innerText()
     assert.equal(hex, '#DAC49F', 'The demo’s first sample moved; re-check lib/demoPicture.ts')
     await waitForRecipe(page, hex)
-    await page.getByText('Close in catalog').first().waitFor()
+    assert.equal(await page.getByText(/^DMC \S+$/).count(), 0, 'Paint shows a thread match')
     // Plan is one click away. The demo was chosen as a fair repaint at the default 8 piles (29.6% off); since value
     // equalization (plan.ts `valueEqualize`, 2026-11-23, owner's call) it read as a rough one (31.6%); with Burnt
     // Sienna in the web default palette (2026-11-24) it is fair again, only just (29.7%, the band ends at 30%).
     await tap(page, page.getByRole('button', { name: 'Plan', exact: true }), options.hasTouch)
     await page.getByRole('heading', { name: 'A fair repaint' }).waitFor({ timeout: 30000 })
     await page.screenshot({ path: path.join(artifacts, `demo-${name}.png`) })
+    // The same demo in Thread: the same sample, its thread, and no recipe.
     await page.reload({ waitUntil: 'networkidle' })
-    const demo = page.getByRole('button', { name: 'Sample a color from the example picture' })
-    const image = await demo.boundingBox()
-    const position = { x: image.width * .53, y: image.height * .35 }
-    if (options.hasTouch) await demo.tap({ position })
-    else await demo.click({ position })
-    await hexReadout(page).waitFor()
-    const mountain = await hexReadout(page).innerText()
-    // Pointer events round to screen pixels before mapping back onto the full-size print.
-    assert.match(mountain, /^#[0-9A-F]{6}$/)
-    for (const channel of [1, 3, 5]) {
-      assert.ok(Math.abs(parseInt(mountain.slice(channel, channel + 2), 16) - parseInt('#314C68'.slice(channel, channel + 2), 16)) <= 8, mountain)
-    }
-    await waitForRecipe(page, mountain)
+    await tap(page, page.getByRole('button', { name: 'Try a demo in Thread', exact: true }), options.hasTouch)
+    await page.getByText('DMC 3823', { exact: true }).first().waitFor()
+    assert.equal(await paint(page).count(), 0, 'Thread shows a paint recipe')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
+    await page.screenshot({ path: path.join(artifacts, `demo-thread-${name}.png`) })
     assert.deepEqual(issues, [])
     results.push({ name: `demo-${name}`, status: 'passed', hex })
   } finally { await context.close() }
@@ -327,6 +338,7 @@ async function imageAndSolverBoundaries() {
   await input.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not an image') })
   await page.getByRole('alert').filter({ hasText: 'That file isn’t a picture.' }).waitFor()
   await input.setInputFiles({ name: 'slow.png', mimeType: 'image/png', buffer: await readFile(fixture) })
+  await page.getByRole('button', { name: 'Open in Paint', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'Opening picture…' }).waitFor()
   // A newer choice wins even when the older image finishes decoding last.
   await openTerracotta(page)
@@ -343,7 +355,7 @@ async function imageAndSolverBoundaries() {
   await pick(page, .5, false, '#C45C3E')
   await page.getByRole('alert').filter({ hasText: 'Couldn’t calculate a paint recipe.' }).waitFor()
   assert.equal(await paint(page).getAttribute('aria-busy'), 'false', 'Failed solver must not show endless loading')
-  // The color is the durable thing: it can still be kept without a recipe once the thread lookup has finished.
+  // The color is the durable thing: it can still be kept without a recipe once the solver has given up.
   await page.locator('section[aria-label="Keep this color"] button:not([disabled])').waitFor()
   await page.getByRole('button', { name: 'Try recipe again' }).click()
   await page.getByRole('alert').filter({ hasText: 'Couldn’t calculate a paint recipe.' }).waitFor()
@@ -366,7 +378,7 @@ async function artworkUpload(touch) {
   const page = await context.newPage(); const issues = watch(page)
   await page.goto(origin, { waitUntil: 'networkidle' })
   const chooser = page.waitForEvent('filechooser')
-  await tap(page, page.getByRole('button', { name: 'Open picture' }), touch)
+  await tap(page, page.getByRole('button', { name: 'Open a picture in Paint', exact: true }), touch)
   await (await chooser).setFiles(file)
   await canvas(page).waitFor({ state: 'visible' })
   await page.waitForFunction(() => document.querySelector('canvas[aria-label^="Your picture."]')?.width > 300)
@@ -454,8 +466,7 @@ async function understandFlow(name, options) {
   const touch = !!options.hasTouch
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
-    await tap(page, page.getByRole('button', { name: 'Type a color', exact: true }), touch)
-    const input = page.getByLabel('Color as a hex code')
+    const input = await typeFirst(page, touch)
     await input.fill('zzz')
     await input.press('Enter')
     await page.getByRole('alert').filter({ hasText: 'Enter a hex code' }).waitFor()
@@ -475,17 +486,12 @@ async function understandFlow(name, options) {
     await technical.locator('summary').scrollIntoViewIfNeeded()
     await technical.locator('summary').click()
     assert.match(await technical.innerText(), /OKLCH/)
-    // Paint and thread still arrive for a typed color, and a relationship opens as a color of its own.
+    // The recipe still arrives for a typed color, and a relationship opens as a color of its own.
     await waitForRecipe(page, '#4F7A3A')
-    // Every result says how it was found; thread never claims an exact match.
-    const thread = page.getByRole('region', { name: 'Thread', exact: true })
-    await showDisclosure(page, 'Compare threads')
-    await thread.locator('details[data-topic="thread"]').waitFor()
-    assert.doesNotMatch(await thread.innerText(), /exact/i)
-    assert.match(await thread.innerText(), /in catalog/)
+    // Every result says how it was found (the thread's own note is checked in sectionsFlow).
     await showDisclosure(page, 'About this mix')
     await page.locator('details[data-topic="name"]').waitFor()
-    const chips = { name: 'Catalog match', relationships: 'Calculated', paint: 'Calculated', thread: 'Catalog match' }
+    const chips = { name: 'Catalog match', relationships: 'Calculated', paint: 'Calculated' }
     for (const [topic, chip] of Object.entries(chips)) {
       const note = page.locator(`details[data-topic="${topic}"]`)
       assert.equal(await note.count(), 1, `Missing basis note for ${topic}`)
@@ -497,7 +503,6 @@ async function understandFlow(name, options) {
       assert.ok(text.includes('No physical check has been done.'), `${topic} should say it is not physically verified`)
     }
     assert.match(await page.locator('details[data-topic="paint"]').innerText(), /Nothing was mixed or measured/)
-    assert.match(await page.locator('details[data-topic="thread"]').innerText(), /DMC does not publish color values/)
     await page.screenshot({ path: path.join(artifacts, `${name}-basis.png`), fullPage: true })
     const opposite = understanding.getByRole('button', { name: /^Opposite:/ })
     const target = (await opposite.getAttribute('aria-label')).match(/#[0-9A-F]{6}/)[0]
@@ -542,11 +547,8 @@ async function keepFlow(name, options) {
   }
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
-    await tap(page, page.getByRole('button', { name: 'Type a color', exact: true }), touch)
-    const input = page.getByLabel('Color as a hex code')
-    await input.fill('#4F7A3A')
-    await input.press('Enter')
-    assert.ok(await saveButton(page).isDisabled(), 'Save is enabled before the paint and thread results arrive')
+    await typeFirst(page, touch, '#4F7A3A')
+    assert.ok(await saveButton(page).isDisabled(), 'Save is enabled before the recipe arrives')
     await waitForRecipe(page, '#4F7A3A')
     await tap(page, saveButton(page), touch)
     await keepSection.getByRole('button', { name: 'Saved on this device', exact: true }).waitFor()
@@ -554,13 +556,13 @@ async function keepFlow(name, options) {
     let stored = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
     assert.equal(stored.colors.length, 1)
     const first = stored.colors[0]
-    assert.ok(first.nameSnapshot && first.attachments.paint && first.attachments.thread && first.collectionIds.length === 0)
+    assert.ok(first.nameSnapshot && first.attachments.paint && !first.attachments.thread && first.collectionIds.length === 0)
     // A note is saved when you leave the field.
     await showDisclosure(page, 'Notes and collections')
     await page.getByLabel('Note').fill('Leaves, second pass')
     await page.getByLabel('Note').blur()
     await page.getByText('Note saved.').waitFor()
-    // Reload: the color, its recipe, its thread and its note come back as saved.
+    // Reload: the color, its recipe and its note come back as saved.
     await page.reload({ waitUntil: 'networkidle' })
     await showDisclosure(page, 'Library')
     await tap(page, page.getByRole('button', { name: 'Open saved color #4F7A3A', exact: true }), touch)
@@ -568,7 +570,6 @@ async function keepFlow(name, options) {
     await keepSection.getByRole('button', { name: 'Saved on this device', exact: true }).waitFor()
     assert.equal(await page.getByLabel('Note').inputValue(), 'Leaves, second pass')
     assert.deepEqual((await waitForRecipe(page, '#4F7A3A')).predicted, first.attachments.paint.recipe.predictedHex)
-    await page.getByRole('region', { name: 'Thread', exact: true }).getByText(`DMC ${first.attachments.thread.number}`, { exact: true }).waitFor()
     // The same color again updates the reference. No twin, the note stays.
     await typeColor('#4F7A3A')
     await waitForRecipe(page, '#4F7A3A')
@@ -625,10 +626,7 @@ async function collectionsFlow(name, options) {
   }
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
-    await tap(page, page.getByRole('button', { name: 'Type a color', exact: true }), touch)
-    const first = page.getByLabel('Color as a hex code')
-    await first.fill('#4F7A3A')
-    await first.press('Enter')
+    await typeFirst(page, touch, '#4F7A3A')
     await saveAndRead(page, touch, '#4F7A3A')
     await typeColor('#C45C3E')
     await saveAndRead(page, touch, '#C45C3E')
@@ -721,17 +719,19 @@ async function backupFlow(name, options) {
     return { context, page }
   }
   const typeColor = async (page, hex, first) => {
-    if (first) await tap(page, page.getByRole('button', { name: 'Type a color', exact: true }), touch)
-    else await tap(page, page.getByRole('button', { name: 'Color…', exact: true }), touch)
-    const input = page.getByLabel('Color as a hex code')
-    await input.fill(hex)
-    await input.press('Enter')
+    if (first) await typeFirst(page, touch, hex)
+    else {
+      await tap(page, page.getByRole('button', { name: 'Color…', exact: true }), touch)
+      const input = page.getByLabel('Color as a hex code')
+      await input.fill(hex)
+      await input.press('Enter')
+    }
     assert.equal(await hexReadout(page).innerText(), hex)
   }
   const first = await open()
   let original
   try {
-    // A library with two colors, a note, a collection, recipes and threads.
+    // A library with two colors, a note, a collection and recipes.
     await typeColor(first.page, '#4F7A3A', true)
     await saveAndRead(first.page, touch, '#4F7A3A')
     await showDisclosure(first.page, 'Notes and collections')
@@ -804,7 +804,6 @@ async function backupFlow(name, options) {
     assert.equal(await keepSection(page).getByRole('checkbox', { name: 'Roof', exact: true }).isChecked(), true)
     const entry = original.colors.find(color => color.hex === '#4F7A3A')
     assert.deepEqual((await waitForRecipe(page, '#4F7A3A')).predicted, entry.attachments.paint.recipe.predictedHex)
-    await page.getByRole('region', { name: 'Thread', exact: true }).getByText(`DMC ${entry.attachments.thread.number}`, { exact: true }).waitFor()
 
     await showDisclosure(page, 'Library')
     // The same file again changes nothing.
@@ -855,13 +854,13 @@ async function threadFlow(name, options) {
   const number = card.getByRole('strong')
   try {
     await page.goto(origin, { waitUntil: 'networkidle' })
-    await page.setInputFiles('input[type=file][accept="image/*"]', fixture)
+    await openIn(page, 'Paint', fixture)
     await canvas(page).waitFor({ state: 'visible' })
-    const allDetails = await canvas(page).boundingBox()
+    const paintView = await canvas(page).boundingBox()
     await page.getByRole('button', { name: 'Thread', exact: true }).tap()
     await page.getByText('Tap the picture to find a thread.').waitFor()
-    // The picture gets the room the full readout was using.
-    await page.waitForFunction(height => document.querySelector('canvas[aria-label^="Your picture."]').getBoundingClientRect().height > height, allDetails.height)
+    // The picture gets the room the recipe was using.
+    await page.waitForFunction(height => document.querySelector('canvas[aria-label^="Your picture."]').getBoundingClientRect().height > height, paintView.height)
     const before = await canvas(page).boundingBox()
     const settle = () => page.waitForFunction(() => document.querySelector('section[aria-label="Thread"]')?.getAttribute('aria-busy') === 'false')
     const seen = []
@@ -887,8 +886,10 @@ async function threadFlow(name, options) {
     const [entry] = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).colors, savedKey)
     assert.equal(`DMC ${entry.attachments.thread.number}`, tried)
 
-    // The choice is remembered, and the saved color comes back with the thread that was kept.
+    // A color saved only as a thread opens in Thread, with the thread that was kept.
     await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('heading', { name: 'What are you making?' }).waitFor()
+    await showDisclosure(page, 'Library')
     await tap(page, page.getByRole('button', { name: `Open saved color ${entry.hex}` }), true)
     assert.equal(await card.getByRole('strong').innerText(), tried)
     assert.deepEqual(issues, [])
@@ -896,31 +897,124 @@ async function threadFlow(name, options) {
   } finally { await context.close() }
 }
 
+// Paint and Thread are separate tools over one picture and one library.
+async function sectionsFlow(name, options) {
+  const context = await browser.newContext(options)
+  const page = await context.newPage(); const issues = watch(page)
+  const touch = !!options.hasTouch
+  const question = page.getByRole('heading', { level: 2 }).first()
+  const library = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), savedKey)
+  const tool = label => page.getByRole('group', { name: 'Tool', exact: true }).getByRole('button', { name: label, exact: true })
+  const threadNumber = page.getByText(/^DMC [A-Z0-9]+$/i).first()
+  try {
+    await page.goto(origin, { waitUntil: 'networkidle' })
+    assert.equal(await question.innerText(), 'What are you making?')
+    const [paintDoor, threadDoor] = await Promise.all(['Paint', 'Thread'].map(label => page.getByRole('region', { name: label, exact: true }).boundingBox()))
+    assert.ok(Math.abs(paintDoor.width - threadDoor.width) < 1 && Math.abs(paintDoor.height - threadDoor.height) < 1 && paintDoor.y === threadDoor.y, 'The doors are not equal')
+    assert.ok(paintDoor.y + paintDoor.height <= options.viewport.height, 'The doors are below the first screen')
+
+    // A chooser opened from a door and cancelled does not decide where a later file goes.
+    const chooser = page.waitForEvent('filechooser')
+    await tap(page, page.getByRole('button', { name: 'Open a picture in Thread', exact: true }), touch)
+    await chooser
+    await page.evaluate(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(['not an image'], 'broken.png', { type: 'image/png' }))
+      window.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }))
+    })
+    await page.getByRole('heading', { name: 'Open broken.png in Paint or Thread?' }).waitFor()
+    await page.screenshot({ path: path.join(artifacts, `${name}-doors-ask.png`) })
+    // An unreadable picture says so and leaves the welcome as it was.
+    await tap(page, page.getByRole('button', { name: 'Open in Thread', exact: true }), touch)
+    await page.getByRole('alert').filter({ hasText: 'Couldn’t open that picture' }).waitFor()
+    assert.equal(await question.innerText(), 'What are you making?')
+
+    // Thread first: its match, its basis note, no recipe. P is a Paint shortcut and does nothing here.
+    const picture = page.waitForEvent('filechooser')
+    await tap(page, page.getByRole('button', { name: 'Open a picture in Thread', exact: true }), touch)
+    await (await picture).setFiles(fixture)
+    await canvas(page).waitFor({ state: 'visible' })
+    await pick(page, .65, touch, '#397DA8')
+    await threadNumber.waitFor()
+    assert.equal(await paint(page).count(), 0, 'Thread shows a paint recipe')
+    const note = page.locator('details[data-topic="thread"]')
+    assert.match(await note.textContent(), /DMC does not publish color values/)
+    await page.keyboard.press('p')
+    await page.waitForTimeout(200)
+    assert.equal(await tool('Thread').getAttribute('aria-pressed'), 'true', 'P left Thread')
+    assert.equal(await page.getByText('A fair repaint').count(), 0)
+    const save = page.getByRole('button', { name: touch ? 'Save' : 'Add to tray', exact: true })
+    await page.waitForFunction(label => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === label && !b.disabled), touch ? 'Save' : 'Add to tray')
+    await tap(page, save, touch)
+    await page.waitForFunction(key => localStorage.getItem(key), savedKey)
+    const [threadOnly] = (await library()).colors
+    assert.equal(threadOnly.hex, '#397DA8')
+    assert.ok(threadOnly.attachments.thread && !threadOnly.attachments.paint)
+
+    // Across to Paint with the same color; saving there keeps the thread.
+    await tap(page, page.getByRole('button', { name: 'Mix this in paint →', exact: true }), touch)
+    await waitForRecipe(page, '#397DA8')
+    await tap(page, page.getByRole('button', { name: 'Update saved color', exact: true }), touch)
+    await page.getByRole('button', { name: 'Saved on this device', exact: true }).waitFor()
+    const both = (await library()).colors
+    assert.equal(both.length, 1)
+    assert.ok(both[0].attachments.paint)
+    assert.deepEqual(both[0].attachments.thread, threadOnly.attachments.thread, 'Saving in Paint changed the saved thread')
+
+    // And back, with the picture still open.
+    await tap(page, page.getByRole('button', { name: /^Match this in thread/ }), touch)
+    await page.getByText(`DMC ${threadOnly.attachments.thread.number}`, { exact: true }).first().waitFor()
+    assert.equal(await canvas(page).count(), 1)
+
+    // Coming back to the site asks again, on a phone too.
+    await page.reload({ waitUntil: 'networkidle' })
+    assert.equal(await question.innerText(), 'What are you making?')
+    // Thread without a picture, then Paint without a picture, then back to the welcome.
+    await tap(page, page.getByRole('button', { name: 'Browse DMC threads', exact: true }), touch)
+    await page.getByRole('heading', { name: 'DMC Thread Studio' }).waitFor()
+    await tap(page, tool('Paint'), touch)
+    await page.getByText('Your recipe will appear here.').waitFor()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
+    await page.screenshot({ path: path.join(artifacts, `${name}-paint-empty.png`) })
+    await tap(page, tool('Thread'), touch)
+    await tap(page, page.getByRole('button', { name: 'ColorWizard', exact: true }), touch)
+    assert.equal(await question.innerText(), 'What are you making?')
+    assert.deepEqual(issues, [])
+    console.log(`${name}-sections: passed`)
+    results.push({ name: `${name}-sections`, status: 'passed', touch })
+  } catch (error) {
+    await page.screenshot({ path: path.join(artifacts, `${name}-sections-failure.png`) }).catch(() => {})
+    throw error
+  } finally { await context.close() }
+}
+
+const desktop = { viewport: { width: 1440, height: 900 } }
+const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+const flows = {
+  demo: [() => demoFlow('desktop-1440', desktop), () => demoFlow('phone-390', phone)],
+  sections: [() => sectionsFlow('desktop-1440', desktop), () => sectionsFlow('phone-390', phone)],
+  viewports: [
+    () => runViewport('desktop-1440', desktop),
+    () => runViewport('desktop-1366', { viewport: { width: 1366, height: 768 } }),
+    () => runViewport('tablet-768', { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }),
+    () => runViewport('phone-390', phone),
+  ],
+  understand: [() => understandFlow('desktop-1440', desktop), () => understandFlow('phone-390', phone)],
+  keep: [() => keepFlow('desktop-1440', desktop), () => keepFlow('phone-390', phone)],
+  collections: [() => collectionsFlow('desktop-1440', desktop), () => collectionsFlow('phone-390', phone)],
+  backup: [() => backupFlow('desktop-1440', desktop), () => backupFlow('phone-390', phone)],
+  thread: [() => threadFlow('phone-390', phone), () => threadFlow('phone-320', { viewport: { width: 320, height: 553 }, isMobile: true, hasTouch: true })],
+  storage: [storageFailures],
+  boundaries: [imageAndSolverBoundaries],
+  artwork: [() => artworkUpload(false), () => artworkUpload(true)],
+  workbench: [() => workbenchFlow(false), () => workbenchFlow(true)],
+}
+// COLORWIZARD_FLOWS=demo,sections runs only those, so groups can run side by side (give each its own artifacts folder).
+const chosen = process.env.COLORWIZARD_FLOWS ? process.env.COLORWIZARD_FLOWS.split(',') : Object.keys(flows)
+for (const flow of chosen) assert.ok(flows[flow], `Unknown flow ${flow}`)
+
 try {
-  await demoFlow('desktop-1440', { viewport: { width: 1440, height: 900 } })
-  await demoFlow('phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-  for (const [name, options] of [
-    ['desktop-1440', { viewport: { width: 1440, height: 900 } }],
-    ['desktop-1366', { viewport: { width: 1366, height: 768 } }],
-    ['tablet-768', { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }],
-    ['phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
-  ]) await runViewport(name, options)
-  await understandFlow('desktop-1440', { viewport: { width: 1440, height: 900 } })
-  await understandFlow('phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-  await keepFlow('desktop-1440', { viewport: { width: 1440, height: 900 } })
-  await keepFlow('phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-  await collectionsFlow('desktop-1440', { viewport: { width: 1440, height: 900 } })
-  await collectionsFlow('phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-  await backupFlow('desktop-1440', { viewport: { width: 1440, height: 900 } })
-  await backupFlow('phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-  await threadFlow('phone-390', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
-  await threadFlow('phone-320', { viewport: { width: 320, height: 553 }, isMobile: true, hasTouch: true })
-  await storageFailures()
-  await imageAndSolverBoundaries()
-  await artworkUpload(false)
-  await artworkUpload(true)
-  await workbenchFlow(false)
-  await workbenchFlow(true)
+  for (const flow of chosen) for (const run of flows[flow]) await run()
   console.log(`Core painting flow passed against ${origin}; artifacts: ${artifacts}`)
 } catch (error) {
   results.push({ status: 'failed', error: error.stack })
