@@ -48,7 +48,9 @@ import type {
 } from '@/lib/dmc/map/types'
 import { useDmcStore } from '@/lib/store/useDmcStore'
 import BasisNote from './BasisNote'
+import type { ThreadBrush } from '@/lib/dmc/piece/brush'
 import FlossImage from './FlossImage'
+import { BrushPicker } from './PieceParts'
 import { SETTLE_MS, useCopy, useDmcCatalog, useSettled, useThreadMatch } from './readoutHooks'
 import type { PickedColor } from './SimpleCanvas'
 import type { ThreadMapSwapPreview } from './threadMapCanvas'
@@ -647,6 +649,9 @@ interface ThreadStudioProps {
   onToggleValueView: () => void
   libraryTools: ReactNode
   threadMap?: ThreadMapBindings
+  /** How much of the picture a click reads. */
+  brush: ThreadBrush
+  onBrushChange: (brush: ThreadBrush) => void
   standalone?: boolean
   /** Controlled tab across desktop, iPad, and phone. */
   activeTab?: StudioTab
@@ -678,6 +683,8 @@ export default function ThreadStudio({
   onToggleValueView,
   libraryTools,
   threadMap,
+  brush,
+  onBrushChange,
   standalone = false,
   activeTab: controlledTab,
   onTabChange,
@@ -862,42 +869,49 @@ export default function ThreadStudio({
   }
 
   const renderMatchSection = () => {
+    // On a phone SimpleApp shows the picker itself, above the card or the empty prompt.
+    const brushPicker = source && !hideSubTabs && <BrushPicker brush={brush} onChange={onBrushChange} />
+
     if (!color) {
       return (
-        <div className={styles.emptyPrompt}>
-          <h3>{source ? 'Click the photo to match a thread' : 'Start from a photo or a DMC number'}</h3>
-          <p>
-            {source
-              ? 'Zoom in on a highlight, midtone, or shadow to see its closest DMC skein, shading run, and value check.'
-              : 'Open a reference photo to pull DMC matches directly from it, or jump into Browse to search all 488 DMC shades.'}
-          </p>
-          <div className={styles.heroActions}>
-            {!source && (
-              <button type="button" className={styles.btnPrimary} onClick={onChoosePicture}>
-                Open photo…
+        <>
+          {brushPicker}
+          <div className={styles.emptyPrompt}>
+            <h3>{source ? 'Click the photo to match a thread' : 'Start from a photo or a DMC number'}</h3>
+            <p>
+              {source
+                ? 'Zoom in on a highlight, midtone, or shadow to see its closest DMC skein, shading run, and value check.'
+                : 'Open a reference photo to pull DMC matches directly from it, or jump into Browse to search all 488 DMC shades.'}
+            </p>
+            <div className={styles.heroActions}>
+              {!source && (
+                <button type="button" className={styles.btnPrimary} onClick={onChoosePicture}>
+                  Open photo…
+                </button>
+              )}
+              <button type="button" className={styles.btnSecondary} onClick={() => setTab('browse')}>
+                Browse DMC color card
               </button>
-            )}
-            <button type="button" className={styles.btnSecondary} onClick={() => setTab('browse')}>
-              Browse DMC color card
-            </button>
-            {source && (
-              <button
-                type="button"
-                className={styles.btnSecondary}
-                aria-pressed={valueView}
-                onClick={onToggleValueView}
-              >
-                {valueView ? 'Showing photo values' : 'Check photo values'}
-              </button>
-            )}
+              {source && (
+                <button
+                  type="button"
+                  className={styles.btnSecondary}
+                  aria-pressed={valueView}
+                  onClick={onToggleValueView}
+                >
+                  {valueView ? 'Showing photo values' : 'Check photo values'}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )
     }
 
     const ready = !stale && named?.hex === color.hex
     return (
       <>
+        {brushPicker}
         <ThreadMatchCard
           hex={color.hex}
           threads={matchFailed ? null : latest}

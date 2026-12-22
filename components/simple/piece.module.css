@@ -1,0 +1,41 @@
+/* Parts shared by the desktop and phone Match cards. Uses SimpleApp's --s-* tokens. */
+
+.brush {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.brushLabel {
+  margin-right: 6px;
+  font-size: 12px;
+  color: var(--s-ink-2);
+}
+
+.brushOption {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--s-rule);
+  border-radius: 8px;
+  background: var(--s-white);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--s-ink-2);
+}
+
+.brushOption[aria-pressed='true'] {
+  border-color: var(--s-ink);
+  background: var(--s-ink);
+  color: var(--s-white) !important;
+}
+
+@media (max-width: 760px) {
+  .brush {
+    padding: 8px 12px 0;
+  }
+
+  .brushOption {
+    min-height: 36px;
+  }
+}

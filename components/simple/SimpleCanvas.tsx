@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rgbToHex } from '@/lib/color/conversions'
+import { averageDisc } from '@/lib/dmc/piece/brush'
 import { squintPixels, SQUINT_MAX_SIDE } from '@/lib/paint/squint'
 import { getPerceptualValue, getRelativeLuminance, linearToSRGB } from '@/lib/valueScale'
 import type { ImageCrop } from '@/lib/paint/canvasSetup'
@@ -99,6 +100,8 @@ interface SimpleCanvasProps {
   /** Show the picture as if squinting: detail melted into big masses. Ignored while `display` or `renderDisplay` is set. */
   squint?: boolean
   point: SamplePoint | null
+  /** When set, a sample averages a disc of this radius in picture pixels, whatever the zoom. */
+  discRadius?: number | null
   /** Optional bright studio stage (used by Thread Studio) with light controls and archival mat framing. */
   lightStage?: boolean
   /** Optional normalized region to frame when the user asks to zoom to a thread's stitching area. */
@@ -231,6 +234,7 @@ export default function SimpleCanvas({
   valueView,
   squint = false,
   point,
+  discRadius = null,
   lightStage = false,
   focusRegion = null,
   onSample,
@@ -752,9 +756,10 @@ export default function SimpleCanvas({
     return { x, y, ...local, touch }
   }, [source, toLocal])
 
-  /** The average color of the sample square around a pixel. */
+  /** The average color of the area a click at this pixel would sample. */
   const averageAt = useCallback((x: number, y: number) => {
     if (!pixels) return null
+    if (discRadius !== null) return averageDisc(pixels.data, source.width, source.height, x, y, discRadius)
     const radius = sampleRadius
     let r = 0, g = 0, b = 0, count = 0
     for (let dy = -radius; dy <= radius; dy++) {
@@ -770,7 +775,7 @@ export default function SimpleCanvas({
       }
     }
     return { r: Math.round(r / count), g: Math.round(g / count), b: Math.round(b / count) }
-  }, [pixels, sampleRadius, source])
+  }, [discRadius, pixels, sampleRadius, source])
 
   const sampleAt = useCallback((at: Hover, deliberate = false) => {
     const { x, y } = at
@@ -778,8 +783,8 @@ export default function SimpleCanvas({
     if (!rgb) return
     const bounds = deliberate ? canvasRef.current?.getBoundingClientRect() : undefined
     const origin = bounds ? { x: bounds.left + at.localX, y: bounds.top + at.localY } : undefined
-    onSample({ x, y, radius: sampleRadius }, { rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() }, origin)
-  }, [averageAt, onSample, sampleRadius])
+    onSample({ x, y, radius: discRadius ?? sampleRadius }, { rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() }, origin)
+  }, [averageAt, discRadius, onSample, sampleRadius])
 
   // Scroll wheel, Magic Mouse, and trackpad pinch (which arrives as ctrl+wheel) all zoom.
   useEffect(() => {
@@ -1083,15 +1088,22 @@ export default function SimpleCanvas({
     ctx.fillRect(0, 0, LOUPE_SIZE, LOUPE_SIZE)
     ctx.drawImage(valueView ? getValueCanvas() : source, sx, sy, sw, sh, (sx - left) * loupeCell, (sy - top) * loupeCell, sw * loupeCell, sh * loupeCell)
 
-    const edge = (half - sampleRadius) * loupeCell
-    const span = (sampleRadius * 2 + 1) * loupeCell
+    // The outline of what a click reads: a circle for a brush, else the sample square.
+    ctx.beginPath()
+    if (discRadius !== null) {
+      ctx.arc(LOUPE_SIZE / 2, LOUPE_SIZE / 2, (discRadius + 0.5) * loupeCell, 0, Math.PI * 2)
+    } else {
+      const edge = (half - sampleRadius) * loupeCell
+      const span = (sampleRadius * 2 + 1) * loupeCell
+      ctx.rect(edge, edge, span, span)
+    }
     ctx.lineWidth = 3
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'
-    ctx.strokeRect(edge, edge, span, span)
+    ctx.stroke()
     ctx.lineWidth = 1
     ctx.strokeStyle = '#ffffff'
-    ctx.strokeRect(edge, edge, span, span)
-  }, [getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, valueView])
+    ctx.stroke()
+  }, [discRadius, getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, valueView])
 
   const loupePosition = useMemo(() => {
     if (!hover || !readsPicture) return null

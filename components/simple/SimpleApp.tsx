@@ -14,6 +14,7 @@ import WelcomeDoors, { type Incoming } from './WelcomeDoors'
 import WelcomeWizard from './WelcomeWizard'
 import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
+import { brushRadius, DEFAULT_BRUSH, loadBrush, storeBrush, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
@@ -51,6 +52,7 @@ const ProcessPanel = dynamic(() => import('./ProcessPanel'))
 const CanvasSetupPanel = dynamic(() => import('./CanvasSetupPanel'))
 const ThreadStudio = dynamic(() => import('./ThreadStudio'))
 const ThreadView = dynamic(() => import('./ThreadView'))
+const BrushPicker = dynamic(() => import('./PieceParts').then((parts) => parts.BrushPicker))
 
 const BUDGET_KEY = 'colorwizard-simple-plan-budget'
 const DEFAULT_BUDGET: Budget = 8
@@ -73,6 +75,12 @@ function storeBudget(budget: Budget) {
   } catch {
     /* the budget is a convenience; a blocked store should not break planning */
   }
+}
+
+// Reaching for localStorage can itself throw, so it happens inside the brush helpers' guards.
+const brushStorage = {
+  getItem: (key: string) => window.localStorage.getItem(key),
+  setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
 }
 
 function colorFromHex(hex: string): PickedColor | null {
@@ -102,6 +110,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const [markMisses, setMarkMisses] = useState(true)
   const [peek, setPeek] = useState(false)
   const [squint, setSquint] = useState(false)
+  const [brush, setBrush] = useState<ThreadBrush>(DEFAULT_BRUSH)
   const [compareSplit, setCompareSplit] = useState<number | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -135,6 +144,12 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const source = thread.isThreadSection ? originalSource : canvasSetup.paintingSource
 
   useEffect(() => setBudget(loadBudget()), [])
+  useEffect(() => setBrush(loadBrush(brushStorage)), [])
+
+  const changeBrush = useCallback((next: ThreadBrush) => {
+    setBrush(next)
+    storeBrush(brushStorage, next)
+  }, [])
 
   // Fetch the canvas and the color readout once the page has loaded and is idle, so the
   // first picture and the first click do not wait on a download, and the welcome image
@@ -605,6 +620,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     onToggleValueView: () => setValueView((on) => !on),
     libraryTools,
     threadMap: thread.threadMapBindings,
+    brush,
+    onBrushChange: changeBrush,
   }
 
   const notices = (
@@ -726,6 +743,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         squint={squint}
         lightStage={thread.isThreadSection}
         focusRegion={thread.focusRegion}
+        discRadius={thread.isThreadSection && !thread.isThreadMapActive ? brushRadius(brush, source.width, source.height) : null}
         point={canvasSetup.setupOpen || planMode || processMode || thread.isThreadMapActive ? null : point}
         onSample={handleSample}
         onHoverPixel={thread.isThreadMapActive ? thread.handleHoverPixel : undefined}
@@ -953,6 +971,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
           <div className={styles.threadScroll}>
             {thread.threadTab === 'match' ? (
               <>
+                {source && <BrushPicker brush={brush} onChange={changeBrush} />}
                 {color
                   ? <ThreadView hex={color.hex} savedColor={lib.savedColor} existing={lib.findExistingByHex(color.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} />
                   : <p className={styles.threadEmpty}>Tap the picture to find a thread.<small>Hold and slide to aim with the loupe.</small></p>}
