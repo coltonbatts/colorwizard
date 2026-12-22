@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { BrushPicker, CorrectColors, PieceChoice, PieceNotice, SecondAnswer, UseInPiece, type CorrectColorsProps } from './PieceParts'
+import { BrushPicker, CorrectColors, PieceChoice, PieceNotice, PieceStrip, SecondAnswer, UseInPiece, type CorrectColorsProps } from './PieceParts'
+import { emptyPiece, recordSpot } from '@/lib/dmc/piece/piece'
 import type { ShownThread } from './ThreadView'
 import type { PieceMatchState } from './usePieceMatch'
 
@@ -107,6 +108,11 @@ describe('SecondAnswer', () => {
     expect(html).not.toMatch(/ΔE|in catalog|on screen/)
   })
 
+  it('says when the thread’s catalog color is approximate', () => {
+    expect(render()).not.toContain('approximate color')
+    expect(render({ thread: { ...shownThread('304', 3.2), colorConfidence: 'approximate' } })).toContain(' · approximate color')
+  })
+
   it('says when it is the thread shown', () => {
     expect(render()).toContain('aria-pressed="false"')
     expect(render({ pressed: true })).toContain('aria-pressed="true"')
@@ -161,5 +167,32 @@ describe('PieceChoice', () => {
     expect(added(null)).toContain('data-added="none"')
     expect(added('720')).toContain('data-added="shown"')
     expect(added('304')).toContain('data-added="other"')
+  })
+
+  it('keeps what was just added in view when there is no second answer to take its place', () => {
+    const html = renderToStaticMarkup(createElement(PieceChoice, {
+      match: { ...noPieceMatch, closest: primary, used: '720' }, primary, shown: shownThread('721', 2), stale: false, onChoose: () => {},
+    }))
+    expect(html).not.toContain('Closest in this piece')
+    expect(html).toContain('data-added="shown"')
+  })
+})
+
+describe('PieceStrip', () => {
+  const red = { number: '304', name: 'Red', hex: '#B11F33', colorConfidence: 'measured' as const }
+  const black = { number: '310', name: 'Black', hex: '#161413', colorConfidence: 'measured' as const }
+  const spot = (id: string) => ({ id, x: 0.5, y: 0.5, hex: '#A34628', at: 1 })
+  const empty = emptyPiece('A', 'Poppies', 0)
+  const render = (piece: typeof empty) => renderToStaticMarkup(createElement(PieceStrip, { piece, onSeeAll: () => {} }))
+
+  it('counts the threads and leads to the list', () => {
+    const html = render([spot('a'), spot('b')].reduce((piece, next) => recordSpot(piece, red, next), recordSpot(empty, black, spot('c'))))
+    expect(html).toContain('This piece (2)')
+    expect(html).toContain('See all')
+    expect(html.indexOf('#B11F33')).toBeLessThan(html.indexOf('#161413'))
+  })
+
+  it('is absent while the piece has no threads', () => {
+    expect(render(empty)).toBe('')
   })
 })

@@ -120,6 +120,87 @@ describe('the open piece', () => {
     expect(storage.setItem).not.toHaveBeenCalled()
   })
 
+  describe('continuing a saved piece on another picture', () => {
+    const save = (key: string, at: number, ...ids: string[]) =>
+      savePiece(storage, { ...ids.reduce((piece, id) => addSpot(id)(piece), emptyPiece(key, `${key}.jpg`, 1)), updatedAt: at })
+    const offered = (session: ReturnType<typeof open>) => session.getState().otherPieces.map((piece) => piece.pictureKey)
+
+    it('offers other pieces with threads, newest first, only while this one has none', () => {
+      save('old', 10, 'a')
+      save('new', 20, 'b')
+      save('blank', 30)
+      const session = open()
+      expect(offered(session)).toEqual(['new', 'old'])
+      session.update(addSpot('c'))
+      expect(offered(session)).toEqual([])
+      session.undo()
+      expect(offered(session)).toEqual(['new', 'old'])
+    })
+
+    it('offers nothing to a picture that can’t be recognized', () => {
+      save('old', 10, 'a')
+      const session = open(null)
+      expect(offered(session)).toEqual([])
+      session.continueFrom('old')
+      expect(session.getState().piece?.threads).toEqual([])
+    })
+
+    it('copies the piece and leaves the one it came from unchanged', () => {
+      save('old', 10, 'a', 'b')
+      const before = structuredClone(stored('old'))
+      const session = open()
+      session.continueFrom('old')
+      expect(session.getState()).toMatchObject({ piece: { pictureKey: 'A', pictureName: 'Poppies' }, saveState: 'saved', otherPieces: [] })
+      expect(stored('A')).toEqual(session.getState().piece)
+      expect(stored('A')?.threads[0].spots).toHaveLength(2)
+      expect(spotIds(stored('A'))).not.toContain('a')
+      session.update((piece) => ({ ...piece, threads: [] }))
+      expect(stored('old')).toEqual(before)
+    })
+
+    it('brings the correction along, and keeps this picture’s own when there is none to bring', () => {
+      const correction = { fabric: '#F2ECE7', black: null }, mine = { fabric: '#E0D8C8', black: null }
+      save('plain', 10, 'a')
+      savePiece(storage, { ...addSpot('b')(emptyPiece('cast', 'cast.jpg', 1)), correction, correctionOn: true })
+      const session = open()
+      session.update((piece) => ({ ...piece, correction: mine, correctionOn: true }))
+      session.continueFrom('plain')
+      expect(session.getState().piece).toMatchObject({ correction: mine, correctionOn: true })
+      session.undo()
+      session.continueFrom('cast')
+      expect(session.getState().piece).toMatchObject({ correction, correctionOn: true })
+    })
+
+    it('offers a piece that could not be saved', () => {
+      const session = open()
+      const working = storage.setItem.getMockImplementation()!
+      storage.setItem.mockImplementation(full)
+      session.update(addSpot('a'))
+      session.openFor('B', 'Bull')
+      expect(offered(session)).toEqual(['A'])
+      storage.setItem.mockImplementation(working)
+      session.continueFrom('A')
+      expect(stored('B')?.threads).toHaveLength(1)
+      session.openFor('A', 'Poppies')
+      expect(spotIds(session.getState().piece)).toEqual(['a'])
+    })
+
+    it('never replaces threads already recorded', () => {
+      save('old', 10, 'a')
+      const session = open()
+      session.update(addSpot('c'))
+      session.continueFrom('old')
+      expect(spotIds(session.getState().piece)).toEqual(['c'])
+    })
+
+    it('hears of a piece another tab saves', () => {
+      const session = open()
+      save('old', 10, 'a')
+      session.storageChanged(PIECES_KEY)
+      expect(offered(session)).toEqual(['old'])
+    })
+  })
+
   describe('leaving a picture whose piece is not saved', () => {
     it('keeps the change for when it opens again, and saves it once storage works', () => {
       const session = open()

@@ -245,6 +245,245 @@
   position: absolute;
 }
 
+.secondThread small {
+  font-size: inherit;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.strip h3,
+.groupLabel {
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+/* One row however many there are: each gives up width before the row wraps. */
+.stripColors {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.stripColors i {
+  flex: 0 1 22px;
+  min-width: 2px;
+  height: 22px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.strip .link {
+  flex: none;
+}
+
+.listPanel {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--s-ink-2);
+}
+
+/* Stays put, so Back and Undo are in view from anywhere in the list. */
+.listHead {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--s-rule);
+  background: #faf9f6;
+}
+
+.listHead h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+.listHead h2:focus {
+  outline: none;
+}
+
+.removed {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.removed p {
+  margin: 0;
+  color: var(--s-ink);
+}
+
+/* Empty until something is removed, but kept so a screen reader hears it arrive. */
+.removed[data-empty='true'] {
+  position: absolute;
+}
+
+.listTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 0 4px;
+}
+
+.listEmpty {
+  margin: 14px 0;
+}
+
+.groupLabel {
+  margin: 14px 0 2px;
+  overflow-wrap: anywhere;
+}
+
+.rows,
+.spots {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 4px 10px;
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--s-rule);
+}
+
+.row > i {
+  height: 34px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.rowText p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rowText strong {
+  font-family: var(--s-mono);
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+.rowLabels {
+  color: var(--s-ink);
+}
+
+.rowActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-left: -4px;
+}
+
+.rowActions .link[aria-pressed='true'],
+.rowActions .link[aria-expanded='true'] {
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+.spots {
+  grid-column: 1 / -1;
+}
+
+.spots li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.spots li > i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.spotForm {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.spots .link {
+  flex: none;
+}
+
+.continue {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--s-ink-2);
+}
+
+.continue summary {
+  padding: 6px 0;
+  font-weight: 500;
+  color: var(--s-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.continue summary:focus-visible {
+  outline: 2px solid var(--s-ink);
+  outline-offset: 2px;
+}
+
+.continue p {
+  margin: 0 0 6px;
+}
+
+.continueButton {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--s-rule);
+  background: transparent;
+  text-align: left;
+}
+
+.continueButton span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--s-ink);
+}
+
+.continueButton small {
+  flex: none;
+  font-size: 13px;
+}
+
+.continueButton:hover span {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @media (max-width: 760px) {
   /* On a phone these sit straight in ThreadView's card grid. */
   .choice,
@@ -292,6 +531,23 @@
     white-space: nowrap;
   }
 
+  /* A long name gives way before the warning about its color does. */
+  .second > .secondThread {
+    display: flex;
+  }
+
+  .secondThread > span {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .secondThread > small {
+    flex: none;
+    white-space: pre;
+  }
+
   /* What was just added takes the answer's place, so Undo is in view too. */
   .choice[data-added='shown'] .second {
     display: none;
@@ -317,6 +573,23 @@
 
   .tools {
     padding: 8px 12px 0;
+  }
+
+  .strip,
+  .continue {
+    padding: 4px 12px 8px;
+  }
+
+  .listPanel {
+    padding: 0 12px 12px;
+  }
+
+  .listHead {
+    background: #f7f7f4;
+  }
+
+  .spots .label {
+    min-height: 40px;
   }
 
   .option,

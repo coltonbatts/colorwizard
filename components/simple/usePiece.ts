@@ -6,8 +6,9 @@
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { newId } from '@/lib/newId'
 import { emptyPiece, type Piece } from '@/lib/dmc/piece/piece'
-import { joinPieces, loadPieces, PIECES_KEY, savePiece } from '@/lib/dmc/piece/storage'
+import { copyPiece, joinPieces, loadPieces, PIECES_KEY, savePiece } from '@/lib/dmc/piece/storage'
 
 type PieceStorage = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -21,9 +22,11 @@ export interface PieceState {
   piece: Piece | null
   saveState: PieceSaveState
   canUndo: boolean
+  /** Pieces this picture could carry on, newest first: only while it can be recognized and has no threads. */
+  otherPieces: Piece[]
 }
 
-const CLOSED: PieceState = { piece: null, saveState: 'saved', canUndo: false }
+const CLOSED: PieceState = { piece: null, saveState: 'saved', canUndo: false, otherPieces: [] }
 
 /** Callers check first that what is stored can be read, so a failure here is a failed write. */
 export function persistPiece(storage: PieceStorage, piece: Piece): 'saved' | 'failed' {
@@ -53,8 +56,22 @@ export function createPieceSession(storage: PieceStorage) {
   const unsaved = new Map<string, UnsavedPiece>()
   const listeners = new Set<() => void>()
 
+  const otherPiecesFor = (piece: Piece | null): Piece[] => {
+    if (!piece?.pictureKey || piece.threads.length > 0) return []
+    let found: Piece[] = []
+    try {
+      found = loadPieces(storage).pieces
+    } catch {
+      /* the save state says so; pieces held here can still be offered */
+    }
+    const byKey = new Map(found.map((entry) => [entry.pictureKey, entry]))
+    for (const [key, held] of unsaved) byKey.set(key, held.piece)
+    byKey.delete(piece.pictureKey)
+    return [...byKey.values()].filter((entry) => entry.threads.length > 0).sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+
   const show = (piece: Piece | null, saveState: PieceSaveState) => {
-    state = { piece, saveState, canUndo: past.length > 0 }
+    state = { piece, saveState, canUndo: past.length > 0, otherPieces: otherPiecesFor(piece) }
     listeners.forEach((listener) => listener())
   }
 
@@ -98,6 +115,16 @@ export function createPieceSession(storage: PieceStorage) {
     else save(piece)
   }
 
+  /** A change that returns the same piece is no change. */
+  const update = (change: (piece: Piece) => Piece) => {
+    const { piece } = state
+    if (!piece) return
+    const next = change(piece)
+    if (next === piece) return
+    past = [...past, piece]
+    keep(next)
+  }
+
   return {
     getState: () => state,
 
@@ -130,14 +157,17 @@ export function createPieceSession(storage: PieceStorage) {
       }
     },
 
-    /** A change that returns the same piece is no change. */
-    update(change: (piece: Piece) => Piece) {
-      const { piece } = state
-      if (!piece) return
-      const next = change(piece)
-      if (next === piece) return
-      past = [...past, piece]
-      keep(next)
+    update,
+
+    /** Copies another picture's piece to this one. The piece it came from is only read. */
+    continueFrom(pictureKey: string) {
+      const from = state.otherPieces.find((entry) => entry.pictureKey === pictureKey)
+      if (!from) return
+      update((piece) => {
+        const copy = copyPiece(from, piece.pictureKey, piece.pictureName, Date.now(), newId)
+        // With no correction to bring, one she already made for this picture stays.
+        return copy.correction ? copy : { ...copy, correction: piece.correction, correctionOn: piece.correctionOn }
+      })
     },
 
     undo() {
@@ -155,7 +185,11 @@ export function createPieceSession(storage: PieceStorage) {
       try {
         const found = readStored(piece.pictureKey)
         // Cleared storage doesn't take away what is on screen; the next change saves it again.
-        if (!found || !isNews(found)) return
+        if (!found || !isNews(found)) {
+          // The write may have been another piece this picture could carry on.
+          if (piece.threads.length === 0) show(piece, saveState)
+          return
+        }
         if (saveState === 'failed') {
           save(piece)
           return
@@ -186,5 +220,5 @@ export function usePiece() {
     return () => window.removeEventListener('storage', onStorage)
   }, [session])
 
-  return { ...state, undo: session.undo, openFor: session.openFor, update: session.update }
+  return { ...state, undo: session.undo, openFor: session.openFor, update: session.update, continueFrom: session.continueFrom }
 }

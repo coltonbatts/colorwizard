@@ -107,6 +107,8 @@ export interface ThreadMatchCardProps {
   shownCatalogThread: DMCThread | null
   closestOwned: ScoredDMCThread | null
   pieceMatch: PieceMatchState
+  /** The threads used so far, under the match. */
+  pieceStrip?: ReactNode
   stale: boolean
   failed: boolean
   copied: boolean
@@ -130,6 +132,7 @@ export function ThreadMatchCard({
   shownCatalogThread,
   closestOwned,
   pieceMatch,
+  pieceStrip,
   stale,
   failed,
   copied,
@@ -146,9 +149,12 @@ export function ThreadMatchCard({
 }: ThreadMatchCardProps) {
   if (!threads || !shown) {
     return (
-      <p className={styles.statusText} role={failed ? 'alert' : 'status'}>
-        {failed ? 'Thread matches are unavailable right now.' : 'Matching thread…'}
-      </p>
+      <>
+        <p className={styles.statusText} role={failed ? 'alert' : 'status'}>
+          {failed ? 'Thread matches are unavailable right now.' : 'Matching thread…'}
+        </p>
+        {pieceStrip}
+      </>
     )
   }
 
@@ -237,6 +243,8 @@ export function ThreadMatchCard({
           </div>
         </div>
       </section>
+
+      {pieceStrip}
 
       {threads.valueWarnings.length > 0 && (
         <ul className={styles.warningList} aria-label="Value notes">
@@ -663,6 +671,9 @@ interface ThreadStudioProps {
   corrected: boolean
   matchTools: MatchToolsProps
   pieceMatch: PieceMatchBindings
+  pieceStrip?: ReactNode
+  /** Takes the place of everything in Match while it is open. */
+  pieceList?: ReactNode
   standalone?: boolean
   /** Controlled tab across desktop, iPad, and phone. */
   activeTab?: StudioTab
@@ -697,6 +708,8 @@ export default function ThreadStudio({
   corrected,
   matchTools,
   pieceMatch,
+  pieceStrip,
+  pieceList,
   standalone = false,
   activeTab: controlledTab,
   onTabChange,
@@ -916,6 +929,7 @@ export default function ThreadStudio({
               )}
             </div>
           </div>
+          {pieceStrip}
         </>
       )
     }
@@ -932,6 +946,7 @@ export default function ThreadStudio({
           shownCatalogThread={shownCatalogThread}
           closestOwned={closestOwnedForMatch}
           pieceMatch={pieceState}
+          pieceStrip={pieceStrip}
           stale={stale}
           failed={matchFailed}
           copied={!!shown && copied === shown.number}
@@ -1570,7 +1585,7 @@ export default function ThreadStudio({
       )}
 
       <div className={styles.body}>
-        {tab === 'match' && renderMatchSection()}
+        {tab === 'match' && (pieceList || renderMatchSection())}
         {tab === 'map' && renderMapSection()}
         {tab === 'browse' && renderBrowseSection()}
         {tab === 'tray' && renderTraySection()}

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
+import { flushSync } from 'react-dom'
 import { averageColorAt, DEMO_PICTURE, firstSamplePixel } from '@/lib/demoPicture'
 import WelcomeDoors, { type Incoming } from './WelcomeDoors'
 import WelcomeWizard from './WelcomeWizard'
@@ -61,6 +62,9 @@ const ThreadStudio = dynamic(() => import('./ThreadStudio'))
 const ThreadView = dynamic(() => import('./ThreadView'))
 const MatchTools = dynamic(() => import('./PieceParts').then((parts) => parts.MatchTools))
 const PieceNotice = dynamic(() => import('./PieceParts').then((parts) => parts.PieceNotice))
+const PieceStrip = dynamic(() => import('./PieceParts').then((parts) => parts.PieceStrip))
+const PieceListPanel = dynamic(() => import('./PieceList').then((list) => list.PieceListPanel))
+const ContinuePiece = dynamic(() => import('./PieceList').then((list) => list.ContinuePiece))
 
 const BUDGET_KEY = 'colorwizard-simple-plan-budget'
 const DEFAULT_BUDGET: Budget = 8
@@ -139,8 +143,22 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
 
-  const { piece, saveState: pieceSaveState, canUndo: canUndoPiece, undo: undoPiece, openFor: openPiece, update: updatePiece } = usePiece()
+  const { piece, saveState: pieceSaveState, canUndo: canUndoPiece, undo: undoPiece, otherPieces, openFor: openPiece, update: updatePiece, continueFrom } = usePiece()
   const [lastChoice, setLastChoice] = useState<RecordedChoice | null>(null)
+  // The list of the piece's threads, in place of Match, and the thread whose spots are on the picture.
+  const [pieceListOpen, setPieceListOpen] = useState(false)
+  const [shownSpots, setShownSpots] = useState<string | null>(null)
+  const seeAllRef = useRef<HTMLButtonElement | null>(null)
+  // The strip can take a moment to load, so whoever wants its button focused says so before it is there.
+  const focusSeeAllRef = useRef(false)
+  const setSeeAll = useCallback((button: HTMLButtonElement | null) => {
+    seeAllRef.current = button
+    if (!button || !focusSeeAllRef.current) return
+    focusSeeAllRef.current = false
+    button.focus()
+  }, [])
+  const threadPanelRef = useRef<HTMLElement>(null)
+  const spots = useMemo(() => piece?.threads.find((entry) => entry.number === shownSpots)?.spots, [piece, shownSpots])
   const correction = piece?.correctionOn ? piece.correction : null
   const sample = useMemo<PictureSample | null>(() => color && { color, point }, [color, point])
   const threadColor = useMemo(() => sample && matchedColor(sample, correction), [correction, sample])
@@ -264,23 +282,33 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     setTapProblem(null)
   }, [])
 
-  // The taps belong to Match, so choosing a tab, a tool or another picture drops one that is waiting.
+  const closePieceList = useCallback(() => {
+    setPieceListOpen(false)
+    setShownSpots(null)
+  }, [])
+
+  // The taps and the list belong to Match, so choosing a tab, a tool or another picture drops them.
   // Done where the choice is made: a tab still loading its code never commits, so an effect could miss it.
-  const changeThreadTab = useCallback((next: StudioTab) => {
+  const leaveMatch = useCallback(() => {
     armTap(null)
+    closePieceList()
+  }, [armTap, closePieceList])
+
+  const changeThreadTab = useCallback((next: StudioTab) => {
+    leaveMatch()
     setThreadTab(next)
-  }, [armTap, setThreadTab])
+  }, [leaveMatch, setThreadTab])
 
   // The phone's tabs share one scroller, so each would otherwise open where the last one was left.
   const threadScrollRef = useRef<HTMLDivElement>(null)
   useEffect(() => { threadScrollRef.current?.scrollTo(0, 0) }, [thread.threadTab])
 
   const enterSection = useCallback((next: AppSection) => {
-    armTap(null)
+    leaveMatch()
     setHome(false)
     setIncoming(null)
     setSection(next)
-  }, [armTap, setSection])
+  }, [leaveMatch, setSection])
 
   /** Opens a picture; resolves to its pixel buffer, or null if it failed or a newer choice won. */
   const openPicture = useCallback(async (
@@ -300,7 +328,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       setOriginalSource(buffer)
       restoreForPicture(pictureKey)
       openPiece(pictureKey, name)
-      armTap(null)
+      leaveMatch()
       setPictureId((id) => id + 1)
       setPictureName(name)
       setPoint(null)
@@ -320,7 +348,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     } finally {
       if (request === openRequestRef.current) setOpening(false)
     }
-  }, [armTap, enterSection, openPiece, resetForNewPicture, restoreForPicture, setSavedColor])
+  }, [enterSection, leaveMatch, openPiece, resetForNewPicture, restoreForPicture, setSavedColor])
 
   /** `section` is the tool the file was opened for; without one, the welcome asks and an open tool keeps it. */
   const openFile = useCallback(async (file: File | null | undefined, section?: AppSection | null) => {
@@ -429,6 +457,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       return
     }
     if (!source) return
+    closePieceList()
     setSavedColor(null)
     setPoint({ ...nextPoint, on: source })
     setColor(picked)
@@ -439,6 +468,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   }, [
     arrive,
     canvasDraft,
+    closePieceList,
     crop,
     markTool,
     originalSource,
@@ -702,6 +732,27 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     onUndo: undoPiece,
   }
 
+  // A picture with no threads has nothing to list, but may be a copy of one that does.
+  const pieceStrip = piece && (piece.threads.length > 0
+    ? <PieceStrip piece={piece} seeAllRef={setSeeAll} onSeeAll={() => { armTap(null); setPieceListOpen(true) }} />
+    : <ContinuePiece pieces={otherPieces} onChoose={(key) => { focusSeeAllRef.current = true; continueFrom(key) }} />)
+
+  const pieceList = piece && pieceListOpen && (
+    <PieceListPanel
+      piece={piece}
+      canUndo={canUndoPiece}
+      shownSpots={shownSpots}
+      onUpdate={updatePiece}
+      onUndo={undoPiece}
+      onShowSpots={setShownSpots}
+      onBack={() => {
+        flushSync(closePieceList)
+        // Removing every thread takes the strip away too.
+        ;(seeAllRef.current ?? threadPanelRef.current)?.focus()
+      }}
+    />
+  )
+
   const threadStudioProps = {
     source,
     pictureName,
@@ -728,6 +779,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     threadMap: thread.threadMapBindings,
     matchTools,
     pieceMatch,
+    pieceStrip,
+    pieceList,
   }
 
   // In Thread, where the piece is used.
@@ -854,7 +907,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         focusRegion={thread.focusRegion}
         clickOnAimEnd={pieceTap !== null}
         discRadius={thread.isThreadSection && !thread.isThreadMapActive ? brushRadius(brush, source.width, source.height) : null}
-        point={canvasSetup.setupOpen || planMode || processMode || thread.isThreadMapActive ? null : point}
+        spots={thread.isThreadSection && !thread.isThreadMapActive ? spots : undefined}
+        point={canvasSetup.setupOpen || planMode || processMode || thread.isThreadMapActive || spots ? null : point}
         onSample={handleSample}
         onHoverPixel={thread.isThreadMapActive ? thread.handleHoverPixel : undefined}
       >
@@ -1064,7 +1118,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       )}
 
       {thread.phoneThreadView ? (
-        <aside className={`${styles.panel} ${styles.threadPanel}`} aria-label="Thread">
+        <aside ref={threadPanelRef} tabIndex={-1} className={`${styles.panel} ${styles.threadPanel}`} aria-label="Thread">
           <div className={threadStyles.phoneSubBar} role="tablist" aria-label="Thread studio views">
             <button type="button" role="tab" aria-selected={thread.threadTab === 'match'} onClick={() => changeThreadTab('match')}>Match</button>
             <button type="button" role="tab" aria-selected={thread.threadTab === 'map'} onClick={() => changeThreadTab('map')}>Map</button>
@@ -1082,12 +1136,17 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
           <div ref={threadScrollRef} className={styles.threadScroll}>
             {thread.threadTab === 'match' ? (
               <>
-                {source && <MatchTools {...matchTools} />}
-                {threadColor
-                  ? <ThreadView hex={threadColor.hex} corrected={corrected} savedColor={lib.savedColor} existing={lib.findExistingByHex(threadColor.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} pieceMatch={pieceMatch} />
-                  : <p className={styles.threadEmpty}>Tap the picture to find a thread.<small>Hold and slide to aim with the loupe.</small></p>}
-                {color && <button type="button" className={styles.crossLink} onClick={() => changeSection('paint')}>Mix this in paint →</button>}
-                {savedList}
+                {pieceList}
+                {/* Kept while the list is open, so the thread being tried is still there after it. */}
+                <div hidden={!!pieceList}>
+                  {source && <MatchTools {...matchTools} />}
+                  {threadColor
+                    ? <ThreadView hex={threadColor.hex} corrected={corrected} savedColor={lib.savedColor} existing={lib.findExistingByHex(threadColor.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} pieceMatch={pieceMatch} />
+                    : <p className={styles.threadEmpty}>Tap the picture to find a thread.<small>Hold and slide to aim with the loupe.</small></p>}
+                  {pieceStrip}
+                  {color && <button type="button" className={styles.crossLink} onClick={() => changeSection('paint')}>Mix this in paint →</button>}
+                  {savedList}
+                </div>
               </>
             ) : (
               <ThreadStudio {...threadStudioProps} activeTab={thread.threadTab} onTabChange={changeThreadTab} hideSubTabs />
@@ -1096,7 +1155,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
           {phoneBar}
         </aside>
       ) : thread.isThreadSection ? (
-        <aside className={styles.panel} aria-label="Thread">
+        <aside ref={threadPanelRef} tabIndex={-1} className={styles.panel} aria-label="Thread">
           <div className={`${styles.toolbar} ${threadStyles.brightToolbar}`}>
             <span className={styles.wordmarkSmall}>ColorWizard</span>
             {modeSwitch}

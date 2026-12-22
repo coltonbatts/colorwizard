@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react'
 import { hexToRgb } from '@/lib/color/conversions'
 import { closestInPiece } from '@/lib/dmc/piece/nearby'
-import { pieceLabels } from '@/lib/dmc/piece/piece'
+import { hasChoice, pieceLabels } from '@/lib/dmc/piece/piece'
 import type { DMCThread } from '@/lib/dmc/types'
 import type { PieceMatchBindings } from './PieceParts'
 import type { ShownThread } from './ThreadView'
@@ -16,7 +16,7 @@ export interface PieceMatchState {
   closest: ShownThread | null
   /** A typed or saved color has no spot, so it can't be recorded. */
   hasSpot: boolean
-  /** The number just recorded for this sample. */
+  /** The number just recorded for this sample, while it is still in the piece. */
   used: string | null
   label: string
   labels: string[]
@@ -50,7 +50,7 @@ export function usePieceMatch({ match, hex, latestHex, catalog }: PieceMatchInpu
   }, [catalog, latestHex, piece])
   const labels = useMemo(() => (piece ? pieceLabels(piece) : []), [piece])
 
-  const usedNumber = spot && used?.spot === spot ? used.number : null
+  const usedNumber = spot && used?.spot === spot && piece && hasChoice(piece, used.number, spot) ? used.number : null
   const state: PieceMatchState = {
     closest,
     hasSpot: spot !== null,

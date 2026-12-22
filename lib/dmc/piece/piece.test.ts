@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPiece, isLastChoice, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
+import { emptyPiece, hasChoice, isLastChoice, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 const copper = { number: '720', name: 'Orange Spice Dark', hex: '#E55C1F', colorConfidence: 'approximate' as const }
@@ -137,5 +137,17 @@ describe('isLastChoice', () => {
     const state = press({ piece: start(), last: null }, red, { at: 10 })
     expect(undoable({ ...state, piece: { ...state.piece, updatedAt: 20 } }, '304')).toBe(false)
     expect(isLastChoice(state.piece, null, '304', spot('any'))).toBe(false)
+  })
+})
+
+describe('hasChoice', () => {
+  it('is true only while the thread has a spot at that place', () => {
+    const at = { x: 0.2, y: 0.3, hex: '#A34628' }
+    const thread = { number: '304', name: 'Red', hex: '#B11F33', colorConfidence: 'measured' as const }
+    const piece = recordChoice(emptyPiece('A', 'Poppies', 0), thread, { ...at, id: 'only', at: 5 })
+    expect(hasChoice(piece, '304', at)).toBe(true)
+    expect(hasChoice(piece, '310', at)).toBe(false)
+    expect(hasChoice(piece, '304', { ...at, x: 0.21 })).toBe(false)
+    expect(hasChoice(removeSpot(piece, 'only', 6), '304', at)).toBe(false)
   })
 })

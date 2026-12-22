@@ -69,14 +69,20 @@ export function recordSpot(piece: Piece, thread: Omit<PieceThread, 'spots'>, spo
 const samePlace = (a: Pick<PieceSpot, 'x' | 'y' | 'hex'>, b: Pick<PieceSpot, 'x' | 'y' | 'hex'>) =>
   a.x === b.x && a.y === b.y && a.hex === b.hex
 
+const choiceAt = (piece: Piece, number: string, place: Pick<PieceSpot, 'x' | 'y' | 'hex'>) =>
+  piece.threads.find(thread => thread.number === number)?.spots.find(spot => samePlace(spot, place))
+
+/** Whether this thread is recorded for this color at this place. */
+export function hasChoice(piece: Piece, number: string, place: Pick<PieceSpot, 'x' | 'y' | 'hex'>): boolean {
+  return choiceAt(piece, number, place) !== undefined
+}
+
 /**
  * Records a choice she made. The same thread for the same color in the same place is one choice,
  * so a repeat only takes a newly typed label.
  */
 export function recordChoice(piece: Piece, thread: Omit<PieceThread, 'spots'>, spot: PieceSpot): Piece {
-  const same = piece.threads
-    .find(entry => entry.number === thread.number)?.spots
-    .find(entry => samePlace(entry, spot))
+  const same = choiceAt(piece, thread.number, spot)
   if (!same) return recordSpot(piece, thread, spot)
   const { label } = labelled(spot, spot.label)
   return label && label !== same.label ? relabelSpot(piece, same.id, label, spot.at) : piece
@@ -122,8 +128,8 @@ export function relabelSpot(piece: Piece, spotId: string, label: string, now: nu
   return { ...piece, threads, updatedAt: now }
 }
 
-/** Every label in the piece once, ignoring case, spelled as it first appears. */
-export function pieceLabels(piece: Piece): string[] {
+/** Every label once, ignoring case, spelled as it first appears. */
+export function pieceLabels(piece: Pick<Piece, 'threads'>): string[] {
   const labels = new Map<string, string>()
   for (const thread of piece.threads) {
     for (const { label } of thread.spots) {

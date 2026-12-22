@@ -3,9 +3,10 @@
  * No catalog, storage or map imports: SimpleApp loads this on its own.
  */
 
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type Ref } from 'react'
 import { formatCatalogDeltaE00 } from '@/lib/colorSemantics'
 import { THREAD_BRUSHES, type RGB, type ThreadBrush } from '@/lib/dmc/piece/brush'
+import { threadsByValue } from '@/lib/dmc/piece/list'
 import { MAX_LABEL, type ColorCorrection, type Piece } from '@/lib/dmc/piece/piece'
 import { describeThreadFit } from '@/lib/dmc/threadFit'
 import type { ShownThread } from './ThreadView'
@@ -148,7 +149,10 @@ export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondA
     <button type="button" className={styles.second} aria-pressed={pressed} onClick={onChoose}>
       <i style={{ backgroundColor: thread.hex }} aria-hidden="true" />
       <span className={styles.secondKind}>{kind === 'closest' ? 'Closest in this piece' : 'Used nearby'}</span>
-      <span className={styles.secondThread}><strong>DMC {thread.number}</strong> {thread.name}{label && ` · ${label}`}</span>
+      <span className={styles.secondThread}>
+        <span><strong>DMC {thread.number}</strong> {thread.name}{label && ` · ${label}`}</span>
+        {thread.colorConfidence === 'approximate' && <small> · approximate color</small>}
+      </span>
       <span className={styles.secondFit}>
         {fit ? <><b>{fit.label}</b> <span className={styles.metric}>{formatCatalogDeltaE00(thread.deltaE00)}</span></> : 'Your choice for this color'}
       </span>
@@ -231,16 +235,38 @@ export interface PieceChoiceProps {
 /** The second answer and "Use in this piece", the same in both Match cards. */
 export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
   const { closest, hasSpot, onUse, ...use } = match
-  const pressed = closest?.number === shown.number
-  // A phone has room for one: what was added while its thread is shown, otherwise the second answer.
-  const added = use.used === null ? 'none' : use.used === shown.number ? 'shown' : 'other'
+  const second = closest && closest.number !== primary.number ? closest : null
+  const pressed = second?.number === shown.number
+  // A phone has room for one: what was added while its thread is shown, otherwise the second answer if there is one.
+  const added = use.used === null ? 'none' : use.used === shown.number || !second ? 'shown' : 'other'
   return (
     <div className={styles.choice} data-added={added}>
-      {closest && closest.number !== primary.number && (
-        <SecondAnswer kind="closest" thread={closest} pressed={pressed} onChoose={() => onChoose(pressed ? primary : closest)} />
+      {second && (
+        <SecondAnswer kind="closest" thread={second} pressed={pressed} onChoose={() => onChoose(pressed ? primary : second)} />
       )}
       <UseInPiece {...use} disabled={stale || !hasSpot} onUse={(label) => onUse(shown, label)} />
     </div>
+  )
+}
+
+export interface PieceStripProps {
+  piece: Piece
+  onSeeAll: () => void
+  /** "See all", so closing the list can hand the keyboard back to it. */
+  seeAllRef?: Ref<HTMLButtonElement>
+}
+
+/** The threads used so far, light to dark. */
+export function PieceStrip({ piece, onSeeAll, seeAllRef }: PieceStripProps) {
+  if (piece.threads.length === 0) return null
+  return (
+    <section className={styles.strip} aria-label="This piece">
+      <h3>This piece ({piece.threads.length})</h3>
+      <div className={styles.stripColors} aria-hidden="true">
+        {threadsByValue(piece).map((thread) => <i key={thread.number} style={{ backgroundColor: thread.hex }} />)}
+      </div>
+      <button ref={seeAllRef} type="button" className={styles.link} onClick={onSeeAll}>See all</button>
+    </section>
   )
 }
 

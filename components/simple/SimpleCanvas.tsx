@@ -102,6 +102,8 @@ interface SimpleCanvasProps {
   point: SamplePoint | null
   /** When set, a sample averages a disc of this radius in picture pixels, whatever the zoom. */
   discRadius?: number | null
+  /** Places to circle, 0..1 of the picture. */
+  spots?: readonly { x: number; y: number }[]
   /** Lifting a finger after aiming with the loupe counts as a click on the last spot aimed at. */
   clickOnAimEnd?: boolean
   /** Optional bright studio stage (used by Thread Studio) with light controls and archival mat framing. */
@@ -161,6 +163,8 @@ const SMART_ZOOM_RATIO = 3.0
 const DOUBLE_TAP_MS = 320
 const DOUBLE_TAP_DIST = 26
 const INTERACT_SETTLE_MS = 260
+/** Rings around spots keep this size on screen at any zoom. */
+const SPOT_RING_RADIUS = 10
 const NAV_MAX_SIDE = 112
 const NAV_MIN_ZOOM = 1.65
 const NAV_MIN_STAGE_WIDTH = 640
@@ -172,11 +176,11 @@ function prefersReducedMotion(): boolean {
 }
 
 /** White over dark, so an outline reads on light and dark pixels alike. */
-function strokeOutline(ctx: CanvasRenderingContext2D) {
-  ctx.lineWidth = 3
+function strokeOutline(ctx: CanvasRenderingContext2D, white = 1.5, edge = 0.75) {
+  ctx.lineWidth = white + edge * 2
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)'
   ctx.stroke()
-  ctx.lineWidth = 1.5
+  ctx.lineWidth = white
   ctx.strokeStyle = '#ffffff'
   ctx.stroke()
 }
@@ -246,6 +250,7 @@ export default function SimpleCanvas({
   squint = false,
   point,
   discRadius = null,
+  spots,
   clickOnAimEnd = false,
   lightStage = false,
   focusRegion = null,
@@ -667,6 +672,14 @@ export default function SimpleCanvas({
 
     drawGuide?.(ctx, { x: view.x, y: view.y, width: drawW, height: drawH })
 
+    for (const spot of spots ?? []) {
+      // A spot is the corner of the pixel that was clicked; the ring goes around its middle.
+      ctx.beginPath()
+      ctx.arc(view.x + (spot.x * source.width + 0.5) * view.scale, view.y + (spot.y * source.height + 0.5) * view.scale, SPOT_RING_RADIUS, 0, Math.PI * 2)
+      // Heavier than the sample's circle: these have to be found, on bare fabric too.
+      strokeOutline(ctx, 2, 1.5)
+    }
+
     if (point) {
       const cx = view.x + (point.x + 0.5) * view.scale
       const cy = view.y + (point.y + 0.5) * view.scale
@@ -698,6 +711,7 @@ export default function SimpleCanvas({
     size,
     source,
     splitActive,
+    spots,
     squinting,
     valueView,
     view,
