@@ -49,12 +49,13 @@ import type {
 import { useDmcStore } from '@/lib/store/useDmcStore'
 import BasisNote from './BasisNote'
 import FlossImage from './FlossImage'
-import { MatchTools, type MatchToolsProps } from './PieceParts'
+import { MatchTools, PieceChoice, type MatchToolsProps, type PieceMatchBindings } from './PieceParts'
 import { SETTLE_MS, useCopy, useDmcCatalog, useSettled, useThreadMatch } from './readoutHooks'
 import type { PickedColor } from './SimpleCanvas'
 import type { ThreadMapSwapPreview } from './threadMapCanvas'
 import ThreadMapPanel from './ThreadMapPanel'
 import type { ShownThread } from './ThreadView'
+import { usePieceMatch, type PieceMatchState } from './usePieceMatch'
 import type { ThreadMapState } from './useThreadMap'
 import appStyles from './simple.module.css'
 import styles from './threadStudio.module.css'
@@ -105,6 +106,7 @@ export interface ThreadMatchCardProps {
   shown: ShownThread | null
   shownCatalogThread: DMCThread | null
   closestOwned: ScoredDMCThread | null
+  pieceMatch: PieceMatchState
   stale: boolean
   failed: boolean
   copied: boolean
@@ -127,6 +129,7 @@ export function ThreadMatchCard({
   shown,
   shownCatalogThread,
   closestOwned,
+  pieceMatch,
   stale,
   failed,
   copied,
@@ -207,9 +210,13 @@ export function ThreadMatchCard({
           <p className={styles.heroFit}>
             <b>{fit.label}.</b> {fit.detail}
           </p>
+        </div>
+
+        <div className={styles.heroChoice}>
+          <PieceChoice match={pieceMatch} primary={threads.primary} shown={shown} stale={stale} onChoose={onChoose} />
 
           <div className={styles.heroActions}>
-            <button type="button" className={styles.btnPrimary} onClick={onSave} disabled={!canSave || stale}>
+            <button type="button" className={styles.btnSecondary} onClick={onSave} disabled={!canSave || stale}>
               {savedInTray ? 'In tray' : 'Add to tray'}
             </button>
             <button
@@ -655,6 +662,7 @@ interface ThreadStudioProps {
   /** The sampled color had the picture's cast taken out. */
   corrected: boolean
   matchTools: MatchToolsProps
+  pieceMatch: PieceMatchBindings
   standalone?: boolean
   /** Controlled tab across desktop, iPad, and phone. */
   activeTab?: StudioTab
@@ -688,6 +696,7 @@ export default function ThreadStudio({
   threadMap,
   corrected,
   matchTools,
+  pieceMatch,
   standalone = false,
   activeTab: controlledTab,
   onTabChange,
@@ -717,8 +726,8 @@ export default function ThreadStudio({
   // Photo match state
   const sampleHex = color?.hex ?? null
   const settledHex = useSettled(sampleHex, SETTLE_MS)
-  const { threads, failed: matchFailed, latest } = useThreadMatch(sampleHex, settledHex, imageValue)
-  const [chosen, setChosen] = useState<{ hex: string; thread: ShownThread } | null>(null)
+  const { threads, failed: matchFailed, latest, latestHex } = useThreadMatch(sampleHex, settledHex, imageValue)
+  const { state: pieceState, chosen, choose } = usePieceMatch({ match: pieceMatch, hex: sampleHex, latestHex, catalog: catalog?.threads ?? null })
   const [named, setNamed] = useState<{ hex: string; name: string } | null>(null)
   const [runSaved, setRunSaved] = useState<{ hex: string; count: number } | null>(null)
 
@@ -801,7 +810,7 @@ export default function ThreadStudio({
   const stale = !!color && !threads && !matchFailed
   const savedThread = color && savedColor?.hex === color.hex ? savedColor.attachments.thread : undefined
   const shown = color
-    ? ((chosen?.hex === color.hex ? chosen.thread : null) ?? savedThread ?? latest?.primary ?? null)
+    ? (chosen ?? savedThread ?? latest?.primary ?? null)
     : null
   const shownCatalogThread = shown ? (byNumber.get(shown.number) ?? null) : null
   const closestOwnedForMatch = useMemo(() => {
@@ -922,6 +931,7 @@ export default function ThreadStudio({
           shown={shown}
           shownCatalogThread={shownCatalogThread}
           closestOwned={closestOwnedForMatch}
+          pieceMatch={pieceState}
           stale={stale}
           failed={matchFailed}
           copied={!!shown && copied === shown.number}
@@ -946,7 +956,7 @@ export default function ThreadStudio({
             if (added > 0) setRunSaved({ hex: color.hex, count: added })
           }}
           onToggleBox={toggleStash}
-          onChoose={(next) => setChosen({ hex: color.hex, thread: next })}
+          onChoose={choose}
           onInspectInBrowse={inspectInBrowse}
         />
         <button type="button" className={appStyles.crossLink} onClick={onMixInPaint}>Mix this in paint →</button>

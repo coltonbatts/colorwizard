@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPiece, MAX_LABEL, pieceLabels, recordSpot, relabelSpot, removeSpot, removeThread, type PieceSpot } from './piece'
+import { emptyPiece, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type PieceSpot } from './piece'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 const copper = { number: '720', name: 'Orange Spice Dark', hex: '#E55C1F', colorConfidence: 'approximate' as const }
@@ -74,5 +74,27 @@ describe('the piece record', () => {
     piece = relabelSpot(piece, 'a', '   ', 40)
     expect(piece.threads[0].spots[0]).not.toHaveProperty('label')
     expect(recordSpot(start(), red, spot('c', { label: '  ' })).threads[0].spots[0]).not.toHaveProperty('label')
+  })
+})
+
+describe('recordChoice', () => {
+  const chosen = () => recordChoice(start(), red, spot('a', { label: 'Hair' }))
+
+  it('does not record one choice twice', () => {
+    const piece = chosen()
+    expect(recordChoice(piece, red, spot('b', { at: 20 }))).toBe(piece)
+    expect(recordChoice(piece, red, spot('b', { at: 20, label: ' Hair ' }))).toBe(piece)
+  })
+
+  it('takes a newly typed label for a choice already recorded', () => {
+    const piece = recordChoice(chosen(), red, spot('b', { at: 20, label: 'Flowers' }))
+    expect(piece.threads[0].spots).toEqual([spot('a', { label: 'Flowers' })])
+    expect(piece.updatedAt).toBe(20)
+  })
+
+  it('adds a choice that differs in thread, place or picture color', () => {
+    expect(recordChoice(chosen(), copper, spot('b')).threads.map(t => t.number)).toEqual(['304', '720'])
+    expect(recordChoice(chosen(), red, spot('b', { x: 0.51 })).threads[0].spots).toHaveLength(2)
+    expect(recordChoice(chosen(), red, spot('b', { hex: '#A34629' })).threads[0].spots).toHaveLength(2)
   })
 })

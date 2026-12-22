@@ -269,6 +269,15 @@
   min-width: 0;
 }
 
+/* Under both columns: what to do with the thread needs the card's full width. */
+.heroChoice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
 .heroTitleRow {
   display: flex;
   align-items: baseline;
@@ -383,6 +392,13 @@
   border-color: var(--s-ink);
   background: rgba(17, 17, 17, 0.06);
   font-weight: 600;
+}
+
+.btnSecondary:disabled {
+  border-color: var(--s-rule);
+  background: transparent;
+  color: var(--s-ink-2);
+  cursor: default;
 }
 
 .btnSmall {

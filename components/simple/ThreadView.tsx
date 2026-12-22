@@ -2,8 +2,9 @@
 
 /**
  * The thread on its own, for a phone held in one hand: tap the picture, read the DMC number
- * at the bottom of the screen. Nothing here needs scrolling, and the card keeps one height so the
- * picture doesn't move between samples. Trying another thread keeps the sampled color beside it.
+ * at the bottom of the screen. The thread, the piece's own answer and "Use in this piece" need no
+ * scrolling, and the card keeps one height so the picture doesn't move between samples. Trying
+ * another thread keeps the sampled color beside it.
  */
 
 import { useEffect, useState } from 'react'
@@ -13,7 +14,9 @@ import { closeThreads, describeThreadFit } from '@/lib/dmc/threadFit'
 import type { ColorConfidence, ThreadMatchResult } from '@/lib/dmc/types'
 import BasisNote from './BasisNote'
 import FlossImage from './FlossImage'
-import { SETTLE_MS, useCopy, useSettled, useThreadMatch } from './readoutHooks'
+import { PieceChoice, type PieceMatchBindings } from './PieceParts'
+import { SETTLE_MS, useCopy, useDmcCatalog, useSettled, useThreadMatch } from './readoutHooks'
+import { usePieceMatch, type PieceMatchState } from './usePieceMatch'
 import styles from './simple.module.css'
 
 /** A catalog match or a saved thread: what the card needs from either. */
@@ -33,6 +36,7 @@ interface ThreadCardProps {
   /** The match to show, held from the previous sample while the next one arrives. */
   threads: ThreadMatchResult | null
   shown: ShownThread | null
+  pieceMatch: PieceMatchState
   stale: boolean
   failed: boolean
   copied: boolean
@@ -44,7 +48,7 @@ interface ThreadCardProps {
 }
 
 /** The card itself, with no lookups, so its markup can be tested. */
-export function ThreadCard({ hex, corrected = false, threads, shown, stale, failed, copied, saveLabel, canSave, onCopy, onSave, onChoose }: ThreadCardProps) {
+export function ThreadCard({ hex, corrected = false, threads, shown, pieceMatch, stale, failed, copied, saveLabel, canSave, onCopy, onSave, onChoose }: ThreadCardProps) {
   if (!threads || !shown) {
     return <p className={styles.threadWaiting} role={failed ? 'alert' : 'status'}>{failed ? 'Thread matches are unavailable.' : 'Matching…'}</p>
   }
@@ -55,23 +59,23 @@ export function ThreadCard({ hex, corrected = false, threads, shown, stale, fail
 
   return (
     <section className={`${styles.threadCard} ${stale ? styles.stale : ''}`} aria-label="Thread" aria-busy={stale}>
-      <div className={styles.threadTop}>
-        <button type="button" className={styles.threadCopy} onClick={onCopy} disabled={stale} title="Copy DMC number">
-          <span className={styles.threadCompare} role="img" aria-label={`${corrected ? 'Corrected' : 'Sampled'} ${hex}, DMC ${shown.number} ${shown.hex}`}>
-            <i style={{ backgroundColor: hex }} />
-            <i style={{ backgroundColor: shown.hex }}><FlossImage hex={shown.hex} className={styles.threadSkein} /></i>
-          </span>
-          <span className={styles.threadName}>
-            <strong>DMC {shown.number}</strong>
-            <small>
-              {shown.name}
-              {shown.colorConfidence === 'approximate' && ' · approximate color'}
-            </small>
-          </span>
-          <em>{copied ? 'Copied' : 'Copy'}</em>
-        </button>
-        <button type="button" className={styles.threadSave} onClick={onSave} disabled={!canSave} aria-live="polite">{saveLabel}</button>
-      </div>
+      <button type="button" className={styles.threadCopy} onClick={onCopy} disabled={stale} title="Copy DMC number">
+        <span className={styles.threadCompare} role="img" aria-label={`${corrected ? 'Corrected' : 'Sampled'} ${hex}, DMC ${shown.number} ${shown.hex}`}>
+          <i style={{ backgroundColor: hex }} />
+          <i style={{ backgroundColor: shown.hex }}><FlossImage hex={shown.hex} className={styles.threadSkein} /></i>
+        </span>
+        <span className={styles.threadName}>
+          <strong>DMC {shown.number}</strong>
+          <small>
+            {shown.name}
+            {shown.colorConfidence === 'approximate' && ' · approximate color'}
+          </small>
+        </span>
+        <em>{copied ? 'Copied' : 'Copy'}</em>
+      </button>
+
+      <PieceChoice match={pieceMatch} primary={threads.primary} shown={shown} stale={stale} onChoose={onChoose} />
+      <button type="button" className={styles.threadSave} onClick={onSave} disabled={!canSave} aria-live="polite">{saveLabel}</button>
 
       <p className={styles.threadFit}><b>{fit.label}.</b> {fit.detail}</p>
 
@@ -114,13 +118,15 @@ interface ThreadViewProps {
   existing: SavedColor | null
   canSave: boolean
   onSave: (result: Pick<SaveInput, 'name' | 'thread'>) => unknown
+  pieceMatch: PieceMatchBindings
 }
 
-export default function ThreadView({ hex, corrected, savedColor, existing, canSave, onSave }: ThreadViewProps) {
+export default function ThreadView({ hex, corrected, savedColor, existing, canSave, onSave, pieceMatch }: ThreadViewProps) {
   const settledHex = useSettled(hex, SETTLE_MS)
-  const { threads, failed, latest } = useThreadMatch(hex, settledHex)
+  const { threads, failed, latest, latestHex } = useThreadMatch(hex, settledHex)
+  const { catalog } = useDmcCatalog()
+  const { state: pieceState, chosen, choose } = usePieceMatch({ match: pieceMatch, hex, latestHex, catalog: catalog?.threads ?? null })
   const { copied, copy } = useCopy()
-  const [chosen, setChosen] = useState<{ hex: string; thread: ShownThread } | null>(null)
   const [named, setNamed] = useState<{ hex: string; name: string } | null>(null)
 
   useEffect(() => {
@@ -133,7 +139,7 @@ export default function ThreadView({ hex, corrected, savedColor, existing, canSa
 
   const stale = !threads && !failed
   const savedThread = savedColor?.hex === hex ? savedColor.attachments.thread : undefined
-  const shown = (chosen?.hex === hex ? chosen.thread : null) ?? savedThread ?? latest?.primary ?? null
+  const shown = chosen ?? savedThread ?? latest?.primary ?? null
   const alreadySaved = !!shown && existing?.attachments.thread?.number === shown.number
   const ready = !stale && named?.hex === hex
 
@@ -143,6 +149,7 @@ export default function ThreadView({ hex, corrected, savedColor, existing, canSa
       corrected={corrected}
       threads={failed ? null : latest}
       shown={shown}
+      pieceMatch={pieceState}
       stale={stale}
       failed={failed}
       copied={!!shown && copied === shown.number}
@@ -156,7 +163,7 @@ export default function ThreadView({ hex, corrected, savedColor, existing, canSa
           thread: { number: shown.number, name: shown.name, hex: shown.hex, deltaE00: shown.deltaE00, colorConfidence: shown.colorConfidence },
         })
       }}
-      onChoose={(thread) => setChosen({ hex, thread })}
+      onChoose={choose}
     />
   )
 }

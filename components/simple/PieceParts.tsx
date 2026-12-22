@@ -3,10 +3,13 @@
  * No catalog, storage or map imports: SimpleApp loads this on its own.
  */
 
-import { useId, useState } from 'react'
-import { THREAD_BRUSHES, type ThreadBrush } from '@/lib/dmc/piece/brush'
-import type { ColorCorrection } from '@/lib/dmc/piece/piece'
+import { useId, useRef, useState } from 'react'
+import { THREAD_BRUSHES, type RGB, type ThreadBrush } from '@/lib/dmc/piece/brush'
+import { MAX_LABEL, type ColorCorrection, type Piece } from '@/lib/dmc/piece/piece'
+import { describeThreadFit } from '@/lib/dmc/threadFit'
+import type { ShownThread } from './ThreadView'
 import type { PieceSaveState } from './usePiece'
+import type { PieceMatchState } from './usePieceMatch'
 import styles from './piece.module.css'
 
 const BRUSH_LABELS: Record<ThreadBrush, string> = { fine: 'Fine', stitch: 'Stitch', patch: 'Patch' }
@@ -106,6 +109,131 @@ export function MatchTools({ brush, onBrushChange, correct }: MatchToolsProps) {
     <div className={styles.tools}>
       <BrushPicker brush={brush} onChange={onBrushChange} />
       <CorrectColors {...correct} />
+    </div>
+  )
+}
+
+/** The open picture's piece, as SimpleApp hands it to both Match cards. */
+export interface PieceMatchBindings {
+  piece: Piece | null
+  /** Where the color was clicked, 0..1, and the color as sampled. A new object for each sample. */
+  spot: { x: number; y: number; hex: string } | null
+  /** Takes the picture's cast out of a sampled color. */
+  correct: (rgb: RGB) => RGB
+  /** The whole picture, in pixels. */
+  size: { width: number; height: number } | null
+  onUse: (thread: ShownThread, label: string) => void
+  /** Undo would take back the last choice, and nothing else. */
+  canUndo: boolean
+  onUndo: () => void
+}
+
+export interface SecondAnswerProps {
+  /** closest: the nearest color in the piece. nearby: what she chose for this color close by. */
+  kind: 'closest' | 'nearby'
+  thread: ShownThread
+  label?: string
+  pressed: boolean
+  onChoose: () => void
+}
+
+/** The piece's own answer to a click. A remembered choice is hers, so it is never rated. */
+export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondAnswerProps) {
+  const fit = kind === 'closest' ? describeThreadFit(thread.deltaE00, thread.colorConfidence) : null
+  return (
+    <button type="button" className={styles.second} aria-pressed={pressed} onClick={onChoose}>
+      <i style={{ backgroundColor: thread.hex }} aria-hidden="true" />
+      <span className={styles.secondKind}>{kind === 'closest' ? 'Closest in this piece' : 'Used nearby'}</span>
+      <span className={styles.secondThread}><strong>DMC {thread.number}</strong> {thread.name}{label && ` · ${label}`}</span>
+      <span className={styles.secondFit}>
+        {fit ? <><b>{fit.label}<span className={styles.detail}>.</span></b> <span className={styles.detail}>{fit.detail}</span></> : 'Your choice for this color'}
+      </span>
+    </button>
+  )
+}
+
+export interface UseInPieceProps {
+  disabled: boolean
+  /** The number just recorded for this sample. */
+  used: string | null
+  label: string
+  /** Labels already used in the piece. */
+  labels: string[]
+  canUndo: boolean
+  onLabel: (label: string) => void
+  onUse: (label: string) => void
+  onUndo: () => void
+}
+
+export function UseInPiece({ disabled, used, label, labels, canUndo, onLabel, onUse, onUndo }: UseInPieceProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const typed = label.trim().toLowerCase()
+  return (
+    <form className={styles.use} onSubmit={(event) => { event.preventDefault(); if (!disabled) onUse(label) }}>
+      <button ref={buttonRef} type="submit" className={styles.useButton} disabled={disabled}>Use in this piece</button>
+      <div className={styles.added}>
+        <p role="status">{used && `DMC ${used} added to this piece.`}</p>
+        {used && canUndo && (
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => {
+              onUndo()
+              // This button goes away, so hand the keyboard back to the one that brought it.
+              buttonRef.current?.focus({ preventScroll: true })
+            }}
+          >
+            Undo
+          </button>
+        )}
+      </div>
+      <input
+        className={styles.label}
+        type="text"
+        value={label}
+        maxLength={MAX_LABEL}
+        disabled={disabled}
+        aria-label="Label (optional)"
+        placeholder="Label (optional)"
+        autoComplete="off"
+        onChange={(event) => onLabel(event.target.value)}
+      />
+      {labels.length > 0 && (
+        <div className={styles.labels} role="group" aria-label="Earlier labels">
+          {labels.map((earlier) => {
+            const pressed = earlier.toLowerCase() === typed
+            return (
+              <button key={earlier} type="button" className={styles.option} aria-pressed={pressed} disabled={disabled} onClick={() => onLabel(pressed ? '' : earlier)}>
+                {earlier}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </form>
+  )
+}
+
+export interface PieceChoiceProps {
+  match: PieceMatchState
+  /** The closest match in the whole catalog. */
+  primary: ShownThread
+  shown: ShownThread
+  /** The match on screen belongs to the color before this one. */
+  stale: boolean
+  onChoose: (thread: ShownThread) => void
+}
+
+/** The second answer and "Use in this piece", the same in both Match cards. */
+export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
+  const { closest, hasSpot, onUse, ...use } = match
+  const pressed = closest?.number === shown.number
+  return (
+    <div className={styles.choice} data-added={use.used !== null}>
+      {closest && closest.number !== primary.number && (
+        <SecondAnswer kind="closest" thread={closest} pressed={pressed} onChoose={() => onChoose(pressed ? primary : closest)} />
+      )}
+      <UseInPiece {...use} disabled={stale || !hasSpot} onUse={(label) => onUse(shown, label)} />
     </div>
   )
 }

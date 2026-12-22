@@ -65,6 +65,19 @@ export function recordSpot(piece: Piece, thread: Omit<PieceThread, 'spots'>, spo
   return { ...piece, threads, updatedAt: spot.at }
 }
 
+/**
+ * Records a choice she made. The same thread for the same color in the same place is one choice,
+ * so a repeat only takes a newly typed label.
+ */
+export function recordChoice(piece: Piece, thread: Omit<PieceThread, 'spots'>, spot: PieceSpot): Piece {
+  const same = piece.threads
+    .find(entry => entry.number === thread.number)?.spots
+    .find(entry => entry.x === spot.x && entry.y === spot.y && entry.hex === spot.hex)
+  if (!same) return recordSpot(piece, thread, spot)
+  const { label } = labelled(spot, spot.label)
+  return label && label !== same.label ? relabelSpot(piece, same.id, label, spot.at) : piece
+}
+
 const hasSpot = (piece: Piece, spotId: string) =>
   piece.threads.some(thread => thread.spots.some(spot => spot.id === spotId))
 

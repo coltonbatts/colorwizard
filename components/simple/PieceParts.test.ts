@@ -1,7 +1,19 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { BrushPicker, CorrectColors, PieceNotice, type CorrectColorsProps } from './PieceParts'
+import { BrushPicker, CorrectColors, PieceChoice, PieceNotice, SecondAnswer, UseInPiece, type CorrectColorsProps } from './PieceParts'
+import type { ShownThread } from './ThreadView'
+import type { PieceMatchState } from './usePieceMatch'
+
+const shownThread = (number: string, deltaE00: number): ShownThread => ({
+  number, name: `Thread ${number}`, hex: '#B11F33', deltaE00, colorConfidence: 'measured',
+})
+
+/** An empty piece and a clicked spot. */
+const noPieceMatch: PieceMatchState = {
+  closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
+}
 
 describe('BrushPicker', () => {
   it('offers Fine, Stitch and Patch with only the current one pressed', () => {
@@ -65,5 +77,75 @@ describe('PieceNotice', () => {
     expect(render('failed')).toContain('Couldn’t save this piece on this device. It’s still here until you close the page.')
     expect(render('unreadable')).toContain('Saved pieces couldn’t be read. Saving is off, and what was there has been kept.')
     expect(render('failed')).toContain('role="status"')
+  })
+})
+
+describe('SecondAnswer', () => {
+  const render = (props: Partial<Parameters<typeof SecondAnswer>[0]> = {}) => renderToStaticMarkup(createElement(SecondAnswer, {
+    kind: 'closest', thread: shownThread('304', 3.2), pressed: false, onChoose: () => {}, ...props,
+  }))
+
+  it('says how close the closest thread in the piece is', () => {
+    const html = render()
+    expect(html).toContain('Closest in this piece')
+    expect(html).toContain('DMC 304')
+    expect(html).toContain('Fair in catalog')
+    expect(html).toContain('Close, with a small visible difference on screen (ΔE₀₀ 3.2).')
+  })
+
+  it('does not rate a remembered choice', () => {
+    const html = render({ kind: 'nearby', label: 'hair flowers' })
+    expect(html).toContain('Used nearby')
+    expect(html).toContain('hair flowers')
+    expect(html).toContain('Your choice for this color')
+    expect(html).not.toMatch(/ΔE|in catalog|on screen/)
+  })
+
+  it('says when it is the thread shown', () => {
+    expect(render()).toContain('aria-pressed="false"')
+    expect(render({ pressed: true })).toContain('aria-pressed="true"')
+  })
+})
+
+describe('UseInPiece', () => {
+  const render = (props: Partial<Parameters<typeof UseInPiece>[0]> = {}) => renderToStaticMarkup(createElement(UseInPiece, {
+    disabled: false, used: null, label: '', labels: [], canUndo: false, onLabel: () => {}, onUse: () => {}, onUndo: () => {}, ...props,
+  }))
+  const useButton = /<button[^>]*disabled=""[^>]*>Use in this piece<\/button>/
+
+  it('can be off', () => {
+    expect(render()).not.toMatch(useButton)
+    expect(render({ disabled: true })).toMatch(useButton)
+  })
+
+  it('offers each earlier label once, with the typed one pressed', () => {
+    const html = render({ labels: ['Hair', 'Leaves'], label: 'hair' })
+    const chips = [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]*)<\/button>/g)]
+    expect(chips.map((match) => [match[2], match[1]])).toEqual([['Hair', 'true'], ['Leaves', 'false']])
+  })
+
+  it('says what was added, with Undo only while there is something to undo', () => {
+    expect(render()).not.toContain('Undo')
+    expect(render({ used: '304', canUndo: true })).toMatch(/role="status"[^>]*>DMC 304 added to this piece\.<.*>Undo<\/button>/)
+    expect(render({ used: '304' })).not.toContain('Undo')
+    expect(render({ canUndo: true })).not.toContain('Undo')
+  })
+})
+
+describe('PieceChoice', () => {
+  const primary = shownThread('720', 1)
+  const render = (closest: string | null, shown = primary) => renderToStaticMarkup(createElement(PieceChoice, {
+    match: { ...noPieceMatch, closest: closest ? shownThread(closest, 4) : null }, primary, shown, stale: false, onChoose: () => {},
+  }))
+
+  it('gives a second answer only when it differs from the first', () => {
+    expect(render(null)).not.toContain('Closest in this piece')
+    expect(render('720')).not.toContain('Closest in this piece')
+    expect(render('304')).toContain('Closest in this piece')
+  })
+
+  it('marks the second answer once it is the thread shown', () => {
+    expect(render('304')).toContain('aria-pressed="false"')
+    expect(render('304', shownThread('304', 4))).toContain('aria-pressed="true"')
   })
 })

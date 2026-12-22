@@ -37,6 +37,7 @@ export function useCopy() {
  * The catalog match for `settledHex`.
  * `threads` belongs to `hex` or is null; `latest` is the last match found, which may be for the
  * color before this one, so a view can hold it dimmed instead of blanking between samples.
+ * `latestHex` is the color `latest` was found for.
  */
 export function useThreadMatch(hex: string | null, settledHex: string | null, imageValue?: ImageValueContext | null) {
   const [match, setMatch] = useState<{ hex: string; result: ThreadMatchResult | null } | null>(null)
@@ -60,6 +61,7 @@ export function useThreadMatch(hex: string | null, settledHex: string | null, im
     threads: current ? match.result : null,
     failed: current && !match.result,
     latest: hex ? (match?.result ?? null) : null,
+    latestHex: hex ? (match?.hex ?? null) : null,
   }
 }
 

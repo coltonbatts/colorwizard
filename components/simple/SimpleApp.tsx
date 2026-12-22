@@ -16,9 +16,11 @@ import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { brushRadius, DEFAULT_BRUSH, loadBrush, storeBrush, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { blackProblem, clearBlack, clearFabric, correctColor, correctLightnessRange, fabricProblem, setCorrectionOn, tapBlack, tapFabric } from '@/lib/dmc/piece/correction'
-import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
+import { recordChoice } from '@/lib/dmc/piece/piece'
+import { canvasPictureKey, referencePoint, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
 import { createSourceBuffer, decodeImage, decodeImageFile, isMemoryConstrained } from '@/lib/imagePipeline'
+import { newId } from '@/lib/newId'
 import { resolvePalettePigments } from '@/lib/paint/palettePigments'
 import { BUDGETS, type Budget } from '@/lib/paint/plan/planFit'
 import { formatThreadShare } from '@/lib/dmc/map/mapFit'
@@ -34,7 +36,7 @@ import type { VellumMode } from './threadMapCanvas'
 import { usePicturePlan } from './usePlan'
 import type { PourOrigin } from './pour'
 import type { PickedColor, SamplePoint } from './SimpleCanvas'
-import type { MatchToolsProps, PieceTap } from './PieceParts'
+import type { MatchToolsProps, PieceMatchBindings, PieceTap } from './PieceParts'
 import type { StudioTab } from './ThreadStudio'
 import { usePiece } from './usePiece'
 import { useSimpleLibrary } from './useSimpleLibrary'
@@ -103,7 +105,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const [originalSource, setOriginalSource] = useState<HTMLCanvasElement | null>(null)
   const [pictureId, setPictureId] = useState(0)
   const [pictureName, setPictureName] = useState<string | undefined>()
-  const [point, setPoint] = useState<SamplePoint | null>(null)
+  // `on` is the canvas that was clicked: Paint may show a crop of the picture.
+  const [point, setPoint] = useState<(SamplePoint & { on: HTMLCanvasElement }) | null>(null)
   const [color, setColor] = useState<PickedColor | null>(null)
   const [arrival, setArrival] = useState<Arrival | null>(null)
   const [valueView, setValueView] = useState(false)
@@ -135,7 +138,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
 
-  const { piece, saveState: pieceSaveState, openFor: openPiece, update: updatePiece } = usePiece()
+  const { piece, saveState: pieceSaveState, canUndo: canUndoPiece, undo: undoPiece, openFor: openPiece, update: updatePiece } = usePiece()
+  // When the last thread choice was recorded, to tell it from other changes to the piece.
+  const [recordedAt, setRecordedAt] = useState<number | null>(null)
   const correction = piece?.correctionOn ? piece.correction : null
   // Only a color read from the picture has its cast; a typed or saved color is already right.
   const threadColor = useMemo<PickedColor | null>(() => {
@@ -155,6 +160,15 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     peek,
     onSaveMapPull: lib.saveThreadMapPull,
   })
+
+  // Where the sample is on the whole picture. A typed or saved color has no spot.
+  const paintingCrop = canvasSetup.crop
+  const pieceSpot = useMemo(() => {
+    if (!color || !point || !originalSource) return null
+    const at = { x: point.x / point.on.width, y: point.y / point.on.height }
+    const { x, y } = point.on !== originalSource && paintingCrop ? referencePoint(at, originalSource, paintingCrop) : at
+    return { x, y, hex: color.hex }
+  }, [color, paintingCrop, originalSource, point])
 
   const atWelcome = home && !originalSource && !color
 
@@ -345,7 +359,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     const left = Math.max(0, x - radius), top = Math.max(0, y - radius)
     const area = ctx.getImageData(left, top, Math.min(buffer.width - left, 2 * radius + 1), Math.min(buffer.height - top, 2 * radius + 1))
     const rgb = averageColorAt(area.data, area.width, area.height, x - left, y - top, radius)
-    setPoint({ x, y, radius })
+    setPoint({ x, y, radius, on: buffer })
     arrive(undefined)
     setColor({ rgb, hex: rgbToHex(rgb.r, rgb.g, rgb.b).toUpperCase() })
     setThreadTab('match')
@@ -421,10 +435,13 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       setPieceTap(null)
       return
     }
+    if (!source) return
     setSavedColor(null)
-    setPoint(nextPoint)
+    setPoint({ ...nextPoint, on: source })
     setColor(picked)
     setThreadTab('match')
+    // The answer is at the top of the phone card.
+    threadScrollRef.current?.scrollTo(0, 0)
     arrive(origin)
   }, [
     arrive,
@@ -673,6 +690,25 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     },
   }
 
+  const pieceMatch: PieceMatchBindings = {
+    piece,
+    spot: pieceSpot,
+    correct: (rgb) => correctColor(rgb, correction),
+    size: originalSource && { width: originalSource.width, height: originalSource.height },
+    onUse: (chosen, label) => {
+      if (!pieceSpot) return
+      const at = Date.now()
+      updatePiece((current) => {
+        const next = recordChoice(current, chosen, { ...pieceSpot, id: newId(), label, at })
+        if (next !== current) setRecordedAt(at)
+        return next
+      })
+      threadScrollRef.current?.scrollTo(0, 0)
+    },
+    canUndo: canUndoPiece && piece?.updatedAt === recordedAt,
+    onUndo: undoPiece,
+  }
+
   const threadStudioProps = {
     source,
     pictureName,
@@ -698,6 +734,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     libraryTools,
     threadMap: thread.threadMapBindings,
     matchTools,
+    pieceMatch,
   }
 
   // In Thread, where the piece is used.
@@ -1054,7 +1091,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               <>
                 {source && <MatchTools {...matchTools} />}
                 {threadColor
-                  ? <ThreadView hex={threadColor.hex} corrected={corrected} savedColor={lib.savedColor} existing={lib.findExistingByHex(threadColor.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} />
+                  ? <ThreadView hex={threadColor.hex} corrected={corrected} savedColor={lib.savedColor} existing={lib.findExistingByHex(threadColor.hex)} canSave={lib.savedReadable} onSave={lib.saveCurrent} pieceMatch={pieceMatch} />
                   : <p className={styles.threadEmpty}>Tap the picture to find a thread.<small>Hold and slide to aim with the loupe.</small></p>}
                 {color && <button type="button" className={styles.crossLink} onClick={() => changeSection('paint')}>Mix this in paint →</button>}
                 {savedList}

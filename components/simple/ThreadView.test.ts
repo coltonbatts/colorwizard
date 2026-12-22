@@ -4,6 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { closeThreads } from '@/lib/dmc/threadFit'
 import type { ScoredDMCThread, ThreadMatchResult } from '@/lib/dmc/types'
 import { ThreadCard } from './ThreadView'
+import type { PieceMatchState } from './usePieceMatch'
+
+/** An empty piece and a clicked spot. */
+const noPieceMatch: PieceMatchState = {
+  closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
+}
 
 const thread = (number: string, deltaE00: number, confidence: 'measured' | 'approximate' = 'measured') => ({
   id: `dmc-${number}`,
@@ -26,6 +33,7 @@ const card = (overrides: Partial<Parameters<typeof ThreadCard>[0]> = {}) => rend
   hex: '#C45C3E',
   threads: match,
   shown: primary,
+  pieceMatch: noPieceMatch,
   stale: false,
   failed: false,
   copied: false,
@@ -36,6 +44,8 @@ const card = (overrides: Partial<Parameters<typeof ThreadCard>[0]> = {}) => rend
   onChoose: () => undefined,
   ...overrides,
 }))
+
+const useOff = /<button[^>]*disabled=""[^>]*>Use in this piece<\/button>/
 
 describe('closeThreads', () => {
   it('lists the next-best threads once each, without the primary', () => {
@@ -82,7 +92,25 @@ describe('ThreadCard markup', () => {
   it('cannot be copied or saved while the number shown belongs to the last sample', () => {
     const out = card({ stale: true, canSave: false })
     expect(out).toContain('aria-busy="true"')
-    expect((out.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(2)
+    expect((out.match(/<button[^>]*disabled=""/g) ?? []).length).toBe(3)
+  })
+
+  it('cannot record the last sample’s thread for a new color', () => {
+    const pieceMatch = { ...noPieceMatch, hasSpot: true }
+    expect(card({ pieceMatch })).not.toMatch(useOff)
+    expect(card({ pieceMatch, stale: true })).toMatch(useOff)
+  })
+
+  it('keeps Save on without a clicked spot, with only Use in this piece off', () => {
+    const out = card({ pieceMatch: { ...noPieceMatch, hasSpot: false } })
+    expect(out).toMatch(useOff)
+    expect(out).toMatch(/<button[^>]*>Save<\/button>/)
+    expect(out).not.toMatch(/<button[^>]*disabled=""[^>]*>Save<\/button>/)
+  })
+
+  it('gives a second answer only when it differs from the closest match', () => {
+    expect(card({ pieceMatch: { ...noPieceMatch, closest: thread('304', 4) } })).toContain('Closest in this piece')
+    expect(card({ pieceMatch: { ...noPieceMatch, closest: thread('3830', 1.2) } })).not.toContain('Closest in this piece')
   })
 
   it('reports a failed lookup instead of a thread', () => {

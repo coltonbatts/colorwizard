@@ -2226,18 +2226,32 @@
   color: var(--s-ink-2);
 }
 
+/* What a click is for comes first: the thread and "Use in this piece", then the piece's own answer
+   (or what was just added), all in view without scrolling. PieceChoice's parts are laid out here too. */
 .threadCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  grid-template-areas:
+    'thread use'
+    'answer answer'
+    'fit fit'
+    'label save'
+    'labels labels'
+    'close close'
+    'ladder ladder'
+    'basis basis';
+  column-gap: 8px;
   padding: 10px 12px 12px;
 }
 
-.threadTop {
-  display: flex;
-  gap: 8px;
+/* Every part has its own row, so nothing moves up into one that is empty. */
+.threadCard > details {
+  grid-area: basis;
 }
 
-.threadCopy {
+.threadCard > .threadCopy {
   display: grid;
-  flex: 1;
+  grid-area: thread;
   grid-template-columns: 72px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
@@ -2297,24 +2311,24 @@
   color: var(--s-ink-2);
 }
 
-.threadSave {
-  flex: 0 0 64px;
-  border: 1.5px solid var(--s-ink);
+.threadCard > .threadSave {
+  grid-area: save;
+  min-height: 44px;
+  border: 1px solid var(--s-rule);
   border-radius: 8px;
-  background: var(--s-ink);
-  color: var(--s-white) !important;
+  background: var(--s-white);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .threadSave:disabled {
-  border-color: var(--s-rule);
   background: transparent;
   color: var(--s-ink-2) !important;
   cursor: default;
 }
 
-.threadFit {
+.threadCard > .threadFit {
+  grid-area: fit;
   margin: 8px 0;
   font-size: 13px;
   line-height: 1.3;
@@ -2328,8 +2342,9 @@
 
 .threadChoices {
   display: flex;
+  grid-area: close;
   gap: 6px;
-  margin: 0 -12px;
+  margin: 8px -12px 0;
   padding: 0 12px 8px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -2350,6 +2365,7 @@
 
 .threadLadder {
   display: flex;
+  grid-area: ladder;
   gap: 2px;
 }
 
@@ -2365,6 +2381,18 @@
 .threadLadder button[aria-pressed='true'] {
   outline: 2px solid var(--s-ink);
   outline-offset: 1px;
+}
+
+@media (max-width: 380px) {
+  .threadCard {
+    grid-template-columns: minmax(0, 1fr) 76px;
+  }
+
+  .threadCard > .threadCopy {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    gap: 6px;
+    padding-right: 6px;
+  }
 }
 
 /* Painting-process view (ProcessPanel) */

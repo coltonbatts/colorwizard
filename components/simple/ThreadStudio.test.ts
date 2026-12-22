@@ -5,6 +5,13 @@ import type { ThreadMapResult } from '@/lib/dmc/map/types'
 import type { DMCThread, ScoredDMCThread, ThreadMatchResult } from '@/lib/dmc/types'
 import ThreadMapPanel from './ThreadMapPanel'
 import { BridgeFinderCard, ThreadDetailCard, ThreadMatchCard } from './ThreadStudio'
+import type { PieceMatchState } from './usePieceMatch'
+
+/** An empty piece and a clicked spot. */
+const noPieceMatch: PieceMatchState = {
+  closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
+}
 
 const makeThread = (
   number: string,
@@ -78,6 +85,7 @@ describe('ThreadMatchCard', () => {
       shown: mid,
       shownCatalogThread: mid,
       closestOwned: owned,
+      pieceMatch: noPieceMatch,
       stale: false,
       failed: false,
       copied: false,
@@ -114,6 +122,26 @@ describe('ThreadMatchCard', () => {
     expect(html).toContain('Lighter')
     expect(html).toContain('Darker')
     expect(html).toContain('aria-label="Sampled #847B72, DMC 647 #8A8178"')
+  })
+
+  const useOff = /<button[^>]*disabled=""[^>]*>Use in this piece<\/button>/
+
+  it('cannot record the last sample’s thread for a new color', () => {
+    const pieceMatch = { ...noPieceMatch, hasSpot: true }
+    expect(renderMatch({ pieceMatch })).not.toMatch(useOff)
+    expect(renderMatch({ pieceMatch, stale: true })).toMatch(useOff)
+  })
+
+  it('keeps Add to tray on without a clicked spot, with only Use in this piece off', () => {
+    const html = renderMatch({ pieceMatch: { ...noPieceMatch, hasSpot: false } })
+    expect(html).toMatch(useOff)
+    expect(html).toContain('>Add to tray</button>')
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Add to tray<\/button>/)
+  })
+
+  it('gives a second answer only when it differs from the closest match', () => {
+    expect(renderMatch({ pieceMatch: { ...noPieceMatch, closest: owned } })).toContain('Closest in this piece')
+    expect(renderMatch({ pieceMatch: { ...noPieceMatch, closest: mid } })).not.toContain('Closest in this piece')
   })
 
   it('never says exact and always includes the thread basis note', () => {
