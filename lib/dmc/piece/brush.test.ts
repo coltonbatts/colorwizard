@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { averageDisc, BRUSH_KEY, brushRadius, loadBrush, storeBrush } from './brush'
+import { averageDisc, BRUSH_KEY, brushRadius, loadBrush, loupeSpan, showsLoupe, storeBrush } from './brush'
 
 describe('brush', () => {
   it('sizes the brush from the picture, not the zoom', () => {
@@ -25,6 +25,22 @@ describe('brush', () => {
     const data = [200,0,0,255, 0,0,0,0]
     expect(averageDisc(data, 2, 1, 0, 0, 5)).toEqual({ r: 200, g: 0, b: 0 })
     expect(averageDisc([0,0,0,0], 1, 1, 0, 0, 2)).toBeNull()
+  })
+
+  it('widens the loupe until the whole brush circle fits', () => {
+    expect(loupeSpan(null)).toBe(17)
+    expect([1, 5, 10, 20].map(loupeSpan)).toEqual([17, 17, 23, 43])
+    for (const radius of [1, 5, 10, 20]) expect(radius + 0.5).toBeLessThan(loupeSpan(radius) / 2)
+  })
+
+  it('hands the outline from the loupe to the picture once the picture is as large', () => {
+    for (const radius of [1, 5, 10, 20]) {
+      const span = loupeSpan(radius)
+      const cell = 136 / span
+      expect(showsLoupe(false, cell - 0.01, 136, span)).toBe(true)
+      expect(showsLoupe(false, cell, 136, span)).toBe(false)
+      expect(showsLoupe(true, 64, 136, span)).toBe(true)
+    }
   })
 
   it('falls back to stitch when the stored brush is unknown or storage throws', () => {

@@ -56,6 +56,22 @@ export function averageDisc(
   return { r: byte(r), g: byte(g), b: byte(b) }
 }
 
+/** The loupe's usual width, in picture pixels. */
+export const LOUPE_MIN_SPAN = 17
+
+/** How many picture pixels the loupe shows across: enough to hold the whole brush circle. */
+export function loupeSpan(discRadius: number | null): number {
+  return discRadius === null ? LOUPE_MIN_SPAN : Math.max(LOUPE_MIN_SPAN, 2 * discRadius + 3)
+}
+
+/**
+ * The loupe shows under a finger, and for a mouse only while it magnifies more than the picture
+ * on screen. Whenever it doesn't, the picture itself carries the outline.
+ */
+export function showsLoupe(touch: boolean, scale: number, loupeSize: number, span: number): boolean {
+  return touch || scale < loupeSize / span
+}
+
 export function loadBrush(storage: Pick<Storage, 'getItem'>): ThreadBrush {
   try {
     const stored = storage.getItem(BRUSH_KEY)

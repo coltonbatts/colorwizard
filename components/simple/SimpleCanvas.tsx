@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rgbToHex } from '@/lib/color/conversions'
-import { averageDisc } from '@/lib/dmc/piece/brush'
+import { averageDisc, loupeSpan, showsLoupe } from '@/lib/dmc/piece/brush'
 import { squintPixels, SQUINT_MAX_SIDE } from '@/lib/paint/squint'
 import { getPerceptualValue, getRelativeLuminance, linearToSRGB } from '@/lib/valueScale'
 import type { ImageCrop } from '@/lib/paint/canvasSetup'
@@ -145,7 +145,6 @@ const STAGE_PADDING_NARROW = 12
 const SAMPLE_RADIUS = 1
 const PRECISE_SAMPLE_RADIUS = 0
 const LOUPE_SIZE = 136
-const LOUPE_SPAN = 17
 const LOUPE_GAP = 20
 const VALUE_TAG_WIDTH = 84
 const VALUE_TAG_HEIGHT = 26
@@ -168,6 +167,16 @@ function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** White over dark, so an outline reads on light and dark pixels alike. */
+function strokeOutline(ctx: CanvasRenderingContext2D) {
+  ctx.lineWidth = 3
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)'
+  ctx.stroke()
+  ctx.lineWidth = 1.5
+  ctx.strokeStyle = '#ffffff'
+  ctx.stroke()
 }
 
 /** A gray image whose every pixel has the same luminance as the original (preserving alpha). */
@@ -318,6 +327,14 @@ export default function SimpleCanvas({
   const zoomRatio = fitView.scale > 0 ? view.scale / fitView.scale : 1
   const sampleRadius = view.scale >= CRISP_SCALE ? PRECISE_SAMPLE_RADIUS : SAMPLE_RADIUS
   const splitActive = compareSplit !== null && Boolean(renderDisplay || display)
+
+  // Nearest-neighbour magnification: the loupe shows real pixels, never smoothed guesses.
+  const span = loupeSpan(discRadius)
+  const loupeCell = LOUPE_SIZE / span
+  const readsPicture = !display && !renderDisplay && !squinting && !!hover
+  const showLoupe = readsPicture && showsLoupe(hover.touch, view.scale, LOUPE_SIZE, span)
+  /** The pixel to circle on the picture itself: a brush is being aimed and there is no loupe. */
+  const ringAt = discRadius !== null && readsPicture && !showLoupe ? hover : null
 
   const cancelMotion = useCallback(() => {
     if (motionRafRef.current !== null) {
@@ -650,27 +667,30 @@ export default function SimpleCanvas({
       const cx = view.x + (point.x + 0.5) * view.scale
       const cy = view.y + (point.y + 0.5) * view.scale
       const half = view.scale * (point.radius + 0.5)
-      ctx.lineWidth = 3
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)'
       ctx.beginPath()
-      if (half >= 8) {
+      if (discRadius === null && half >= 8) {
         ctx.rect(cx - half, cy - half, half * 2, half * 2)
       } else {
-        ctx.arc(cx, cy, 8, 0, Math.PI * 2)
+        ctx.arc(cx, cy, Math.max(8, half), 0, Math.PI * 2)
       }
-      ctx.stroke()
-      ctx.lineWidth = 1.5
-      ctx.strokeStyle = '#ffffff'
-      ctx.stroke()
+      strokeOutline(ctx)
+    }
+
+    if (ringAt && discRadius !== null) {
+      ctx.beginPath()
+      ctx.arc(view.x + (ringAt.x + 0.5) * view.scale, view.y + (ringAt.y + 0.5) * view.scale, view.scale * (discRadius + 0.5), 0, Math.PI * 2)
+      strokeOutline(ctx)
     }
   }, [
     compareSplit,
+    discRadius,
     drawable,
     drawGuide,
     getValueCanvas,
     lightStage,
     point,
     renderDisplay,
+    ringAt,
     size,
     source,
     splitActive,
@@ -1055,10 +1075,6 @@ export default function SimpleCanvas({
     onCompareSplitChange(next)
   }, [onCompareSplitChange, source.width, toLocal])
 
-  // Nearest-neighbour magnification: the loupe shows real pixels, never smoothed guesses.
-  const loupeCell = LOUPE_SIZE / LOUPE_SPAN
-  const readsPicture = !display && !renderDisplay && !squinting && !!hover
-  const showLoupe = readsPicture && (hover.touch || view.scale < loupeCell)
   /** The value (0–10) of what a click here would sample. Follows the pointer, with or without the loupe. */
   const hoverValue = useMemo(() => {
     const rgb = readsPicture && hover ? averageAt(hover.x, hover.y) : null
@@ -1076,13 +1092,13 @@ export default function SimpleCanvas({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.imageSmoothingEnabled = false
 
-    const half = (LOUPE_SPAN - 1) / 2
+    const half = (span - 1) / 2
     const left = hover.x - half
     const top = hover.y - half
     const sx = Math.max(0, left)
     const sy = Math.max(0, top)
-    const sw = Math.min(source.width, left + LOUPE_SPAN) - sx
-    const sh = Math.min(source.height, top + LOUPE_SPAN) - sy
+    const sw = Math.min(source.width, left + span) - sx
+    const sh = Math.min(source.height, top + span) - sy
 
     ctx.fillStyle = '#777777'
     ctx.fillRect(0, 0, LOUPE_SIZE, LOUPE_SIZE)
@@ -1094,8 +1110,8 @@ export default function SimpleCanvas({
       ctx.arc(LOUPE_SIZE / 2, LOUPE_SIZE / 2, (discRadius + 0.5) * loupeCell, 0, Math.PI * 2)
     } else {
       const edge = (half - sampleRadius) * loupeCell
-      const span = (sampleRadius * 2 + 1) * loupeCell
-      ctx.rect(edge, edge, span, span)
+      const side = (sampleRadius * 2 + 1) * loupeCell
+      ctx.rect(edge, edge, side, side)
     }
     ctx.lineWidth = 3
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)'
@@ -1103,7 +1119,7 @@ export default function SimpleCanvas({
     ctx.lineWidth = 1
     ctx.strokeStyle = '#ffffff'
     ctx.stroke()
-  }, [discRadius, getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, valueView])
+  }, [discRadius, getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, span, valueView])
 
   const loupePosition = useMemo(() => {
     if (!hover || !readsPicture) return null
