@@ -58,9 +58,18 @@ export function parsePieces(raw: string): PieceStore {
   return { version: 1, pieces: parsed.pieces }
 }
 
+/** The last text parsed. Every load still reads storage, and only the very same text gives this copy. */
+let lastParsed: { raw: string; store: PieceStore } | null = null
+
+function parseOnce(raw: string): PieceStore {
+  if (lastParsed?.raw !== raw) lastParsed = { raw, store: parsePieces(raw) }
+  return lastParsed.store
+}
+
+/** The result can be shared between callers, so it must not be changed in place. */
 export function loadPieces(storage: Pick<Storage, 'getItem'>): PieceStore {
   const raw = storage.getItem(PIECES_KEY)
-  return raw === null ? emptyPieceStore() : parsePieces(raw)
+  return raw === null ? emptyPieceStore() : parseOnce(raw)
 }
 
 /**
@@ -70,7 +79,7 @@ export function loadPieces(storage: Pick<Storage, 'getItem'>): PieceStore {
  */
 export function storePieces(storage: Pick<Storage, 'setItem'>, store: PieceStore): void {
   const raw = JSON.stringify(store)
-  parsePieces(raw)
+  parseOnce(raw)
   storage.setItem(PIECES_KEY, raw)
 }
 

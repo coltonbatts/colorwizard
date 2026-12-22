@@ -105,7 +105,9 @@ export function createPieceSession(storage: PieceStorage) {
   const isNews = (found: Piece) => JSON.stringify(found) !== JSON.stringify(base)
 
   const holdUnreadable = (piece: Piece) => {
-    unsaved.set(piece.pictureKey, { piece, base, neverWrite: true })
+    // An empty piece has nothing to keep, and holding it would stop this picture from ever saving again.
+    if (holdsAnything(piece)) unsaved.set(piece.pictureKey, { piece, base, neverWrite: true })
+    else unsaved.delete(piece.pictureKey)
     show(piece, 'unreadable')
   }
 
@@ -260,6 +262,7 @@ export function createPieceSession(storage: PieceStorage) {
      * Returns whether it was written; if not, nothing changed.
      */
     importPieces(incoming: PieceStore): boolean {
+      takeBack = null
       if (incoming.pieces.length === 0) return true
       const before = { state, past, base, unsaved: new Map(unsaved) }
       let raw: string | null

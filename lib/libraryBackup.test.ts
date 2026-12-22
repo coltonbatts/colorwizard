@@ -64,10 +64,14 @@ describe('backup file', () => {
 
   it('can restore a backup made when this browser’s storage was full', () => {
     // Browsers keep about 5 million characters for a site.
-    const spot = { id: '6f1c0f0e-5b0f-4c55-9a51-0d9b8f3c2a10', x: 0.123456789, y: 0.987654321, hex: '#A34628', at: 1790000000000 }
-    const spots = Array.from({ length: Math.ceil(5_300_000 / JSON.stringify(spot).length) }, () => spot)
+    const spot = (i: number) => ({ id: `6f1c0f0e-5b0f-4c55-9a51-${String(i).padStart(12, '0')}`, x: 0.123456789, y: 0.987654321, hex: '#A34628', at: 1790000000000 })
+    const spots = Array.from({ length: Math.ceil(5_300_000 / JSON.stringify(spot(0)).length) }, (_, i) => spot(i))
     const full: PieceStore = { version: 1, pieces: [{ ...pieces.pieces[0], threads: [{ ...pieces.pieces[0].threads[0], spots }] }] }
-    expect(buildBackup(emptyLibrary(), full, 0).length).toBeLessThan(MAX_BACKUP_BYTES)
+    const text = buildBackup(emptyLibrary(), full, 0)
+    // The size of the file is checked before it is read, in bytes.
+    expect(new TextEncoder().encode(text).length).toBeLessThan(MAX_BACKUP_BYTES)
+    const parsed = parseBackup(text)
+    expect(parsed.ok && parsed.pieces).toEqual(full)
   })
 
   it('names the file by local date', () => {

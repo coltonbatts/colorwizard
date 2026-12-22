@@ -443,6 +443,34 @@ describe('the open piece', () => {
       expect(spotIds(session.getState().piece)).toEqual(['a', 'x'])
     })
 
+    it('lets go of a piece emptied while storage was unreadable, so the picture can be saved again', () => {
+      const readable = storage.getItem.getMockImplementation()!
+      storage.getItem.mockReturnValue('damaged')
+      const session = open()
+      session.update(addSpot('a'))
+      session.undo()
+      storage.getItem.mockImplementation(readable)
+      expect(session.importPieces(file(made('A', 'x')))).toBe(true)
+      expect(session.getState().saveState).toBe('saved')
+      session.openFor('B', 'Bull')
+      session.openFor('A', 'Poppies')
+      expect(session.getState().saveState).toBe('saved')
+      session.update(addSpot('b'))
+      expect(spotIds(stored('A'))).toEqual(['x', 'b'])
+    })
+
+    it('does not take back an earlier import after an empty one', () => {
+      const session = open()
+      session.importPieces(file(made('A', 'x')))
+      session.update(addSpot('a'))
+      const before = session.getState()
+      const raw = storage.getItem(PIECES_KEY)
+      expect(session.importPieces(file())).toBe(true)
+      expect(session.takeBackImport()).toBe(true)
+      expect(session.getState()).toBe(before)
+      expect(storage.getItem(PIECES_KEY)).toBe(raw)
+    })
+
     it('keeps a piece still on screen after storage was cleared', () => {
       const session = open()
       session.update(addSpot('a'))

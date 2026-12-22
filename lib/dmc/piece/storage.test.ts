@@ -59,6 +59,29 @@ describe('piece storage', () => {
     expect(() => storePieces(storage, emptyPieceStore())).toThrow('QuotaExceededError')
   })
 
+  it('parses the same stored text once, and any other text again', () => {
+    storePieces(storage, { version: 1, pieces: [piece('A')] })
+    const parse = vi.spyOn(JSON, 'parse')
+    const first = loadPieces(storage)
+    expect(loadPieces(storage)).toBe(first)
+    expect(parse).not.toHaveBeenCalled()
+    parse.mockRestore()
+
+    const changed = { ...piece('A'), updatedAt: 9 }
+    storage.setItem(PIECES_KEY, JSON.stringify({ version: 1, pieces: [changed] })) // another tab
+    expect(loadPieces(storage).pieces).toEqual([changed])
+    storage.setItem(PIECES_KEY, 'damaged')
+    expect(() => loadPieces(storage)).toThrow()
+    expect(() => loadPieces(storage)).toThrow()
+  })
+
+  it('goes on reading what is stored after a write fails', () => {
+    storePieces(storage, { version: 1, pieces: [piece('A')] })
+    storage.setItem.mockImplementationOnce(() => { throw new Error('QuotaExceededError') })
+    expect(() => storePieces(storage, { version: 1, pieces: [piece('B')] })).toThrow()
+    expect(loadPieces(storage).pieces).toEqual([piece('A')])
+  })
+
   it('returns an empty store when nothing is saved', () => {
     expect(loadPieces(storage)).toEqual({ version: 1, pieces: [] })
   })
