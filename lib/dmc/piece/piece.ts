@@ -1,0 +1,100 @@
+/**
+ * What the stitcher chose for one picture: which threads, where, and for which picture color.
+ * A thread is in the piece only while it has a spot. Edits return a new piece. Pure and React-free.
+ */
+
+import type { ColorConfidence } from '@/lib/dmc/types'
+
+export interface PieceSpot {
+  id: string
+  /** Position in the picture, 0..1, so it holds at any working size. */
+  x: number
+  y: number
+  /** The picture color as sampled, before any correction. */
+  hex: string
+  label?: string
+  at: number
+}
+
+export interface PieceThread {
+  number: string
+  name: string
+  hex: string
+  colorConfidence: ColorConfidence
+  spots: PieceSpot[]
+}
+
+/** The picture colors she marked as bare fabric and as black, both as sampled. */
+export interface ColorCorrection {
+  fabric: string
+  black: string | null
+}
+
+export interface Piece {
+  pictureKey: string
+  pictureName: string
+  correction: ColorCorrection | null
+  correctionOn: boolean
+  threads: PieceThread[]
+  createdAt: number
+  updatedAt: number
+}
+
+export const MAX_LABEL = 40
+
+export function emptyPiece(pictureKey: string, pictureName: string, now: number): Piece {
+  return { pictureKey, pictureName, correction: null, correctionOn: false, threads: [], createdAt: now, updatedAt: now }
+}
+
+/** The spot with its label trimmed and capped; a blank label is left off. */
+function labelled(spot: PieceSpot, label: string | undefined): PieceSpot {
+  const rest = { ...spot }
+  delete rest.label
+  const text = label?.trim().slice(0, MAX_LABEL).trim()
+  return text ? { ...rest, label: text } : rest
+}
+
+export function recordSpot(piece: Piece, thread: Omit<PieceThread, 'spots'>, spot: PieceSpot): Piece {
+  const added = labelled(spot, spot.label)
+  const known = piece.threads.some(entry => entry.number === thread.number)
+  const threads = known
+    ? piece.threads.map(entry => entry.number === thread.number ? { ...entry, spots: [...entry.spots, added] } : entry)
+    : [...piece.threads, { ...thread, spots: [added] }]
+  return { ...piece, threads, updatedAt: spot.at }
+}
+
+const hasSpot = (piece: Piece, spotId: string) =>
+  piece.threads.some(thread => thread.spots.some(spot => spot.id === spotId))
+
+export function removeSpot(piece: Piece, spotId: string, now: number): Piece {
+  if (!hasSpot(piece, spotId)) return piece
+  const threads = piece.threads
+    .map(thread => ({ ...thread, spots: thread.spots.filter(spot => spot.id !== spotId) }))
+    .filter(thread => thread.spots.length > 0)
+  return { ...piece, threads, updatedAt: now }
+}
+
+export function removeThread(piece: Piece, number: string, now: number): Piece {
+  const threads = piece.threads.filter(thread => thread.number !== number)
+  return threads.length === piece.threads.length ? piece : { ...piece, threads, updatedAt: now }
+}
+
+export function relabelSpot(piece: Piece, spotId: string, label: string, now: number): Piece {
+  if (!hasSpot(piece, spotId)) return piece
+  const threads = piece.threads.map(thread => ({
+    ...thread,
+    spots: thread.spots.map(spot => spot.id === spotId ? labelled(spot, label) : spot),
+  }))
+  return { ...piece, threads, updatedAt: now }
+}
+
+/** Every label in the piece once, ignoring case, spelled as it first appears. */
+export function pieceLabels(piece: Piece): string[] {
+  const labels = new Map<string, string>()
+  for (const thread of piece.threads) {
+    for (const { label } of thread.spots) {
+      if (label && !labels.has(label.toLowerCase())) labels.set(label.toLowerCase(), label)
+    }
+  }
+  return [...labels.values()]
+}

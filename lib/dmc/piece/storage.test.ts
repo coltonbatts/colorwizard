@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { emptyPiece, recordSpot, type Piece } from './piece'
+import { copyPiece, emptyPieceStore, loadPieces, parsePieces, PIECES_KEY, savePiece, storePieces } from './storage'
+
+const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
+
+const piece = (pictureKey: string): Piece => ({
+  ...recordSpot(emptyPiece(pictureKey, `Picture ${pictureKey}`, 1), red, { id: `${pictureKey}-1`, x: 0, y: 1, hex: '#A34628', label: 'Hair', at: 2 }),
+  correction: { fabric: '#F0E8D8', black: null },
+  correctionOn: true,
+})
+
+function memoryStorage() {
+  const data = new Map<string, string>()
+  return {
+    getItem: vi.fn((key: string) => data.get(key) ?? null),
+    setItem: vi.fn((key: string, value: string) => void data.set(key, value)),
+  }
+}
+
+/** A stored store with one good piece, with the value at `path` replaced; undefined removes it. */
+function damaged(path: string, value: unknown): string {
+  const store = { version: 1, pieces: [piece('A')] }
+  const keys = path.split('.')
+  const last = keys.pop() as string
+  let target = store as unknown as Record<string, unknown>
+  for (const key of keys) target = target[key] as Record<string, unknown>
+  target[last] = value
+  return JSON.stringify(store)
+}
+
+describe('piece storage', () => {
+  let storage: ReturnType<typeof memoryStorage>
+  beforeEach(() => { storage = memoryStorage() })
+
+  it('round-trips a piece', () => {
+    savePiece(storage, piece('A'))
+    expect(loadPieces(storage)).toEqual({ version: 1, pieces: [piece('A')] })
+    storePieces(storage, emptyPieceStore())
+    expect(loadPieces(storage).pieces).toEqual([])
+    expect(storage.setItem).toHaveBeenLastCalledWith(PIECES_KEY, expect.any(String))
+  })
+
+  it('returns an empty store when nothing is saved', () => {
+    expect(loadPieces(storage)).toEqual({ version: 1, pieces: [] })
+  })
+
+  const first = 'pieces.0'
+  const thread = `${first}.threads.0`
+  const spot = `${thread}.spots.0`
+  const goodThread = piece('A').threads[0]
+  const goodSpot = goodThread.spots[0]
+  const rejects = (cases: [string, unknown][]) => {
+    for (const [path, value] of cases) {
+      expect(() => parsePieces(damaged(path, value)), `${path} = ${JSON.stringify(value)}`).toThrow()
+    }
+  }
+
+  it('throws on a wrong version, bad hex, a position outside 0..1, a duplicate picture key or a duplicate spot id', () => {
+    rejects([
+      ['version', 2],
+      [`${spot}.hex`, '#12345'],
+      [`${spot}.x`, 1.01],
+      [`${spot}.y`, -0.01],
+      ['pieces.1', piece('A')],
+      [`${thread}.spots.1`, goodSpot],
+      // The same spot id under a second thread.
+      [`${first}.threads.1`, { ...goodThread, number: '720' }],
+    ])
+  })
+
+  it('throws on any other damaged field', () => {
+    rejects([
+      ['pieces', {}],
+      [first, null],
+      [`${first}.pictureKey`, ''],
+      [`${first}.pictureName`, 3],
+      [`${first}.correction`, undefined],
+      [`${first}.correction.fabric`, 'white'],
+      [`${first}.correction.black`, undefined],
+      [`${first}.correction.black`, '#000'],
+      [`${first}.correctionOn`, 'yes'],
+      [`${first}.threads`, null],
+      [`${first}.createdAt`, null],
+      [`${first}.updatedAt`, undefined],
+      [`${thread}.number`, ''],
+      [`${thread}.name`, 1],
+      [`${thread}.hex`, 'red'],
+      [`${thread}.colorConfidence`, 'verified'],
+      [`${thread}.spots`, []],
+      [spot, null],
+      [`${first}.threads.1`, { ...goodThread, spots: [{ ...goodSpot, id: 'other' }] }],
+      [`${spot}.id`, ''],
+      [`${spot}.x`, '0.5'],
+      [`${spot}.label`, 'x'.repeat(41)],
+      [`${spot}.label`, ''],
+      [`${spot}.label`, ' Hair '],
+      [`${spot}.label`, 4],
+      [`${spot}.at`, null],
+    ])
+    for (const raw of ['', 'not json', 'null', '[]']) expect(() => parsePieces(raw), raw).toThrow()
+    // JSON can't hold NaN, but an overflowing number parses as Infinity.
+    expect(() => parsePieces(JSON.stringify({ version: 1, pieces: [piece('A')] }).replace('"at":2', '"at":1e999'))).toThrow()
+  })
+
+  it('does not write when what is stored cannot be read', () => {
+    storage.getItem.mockReturnValue('{"version":2}')
+    expect(() => savePiece(storage, piece('A'))).toThrow()
+    expect(storage.setItem).not.toHaveBeenCalled()
+  })
+
+  it('keeps a piece another tab saved since this one loaded', () => {
+    savePiece(storage, piece('A'))
+    savePiece(storage, piece('B')) // another tab
+    savePiece(storage, { ...piece('A'), updatedAt: 9 })
+    expect(loadPieces(storage).pieces.map(p => p.pictureKey).sort()).toEqual(['A', 'B'])
+    expect(loadPieces(storage).pieces.find(p => p.pictureKey === 'A')?.updatedAt).toBe(9)
+  })
+
+  it('copies a piece to a new picture and leaves the first alone', () => {
+    const original = piece('A')
+    let next = 0
+    const copy = copyPiece(original, 'B', 'Picture B', 50, () => `new-${++next}`)
+
+    expect(copy).toMatchObject({ pictureKey: 'B', pictureName: 'Picture B', createdAt: 50, updatedAt: 50, correctionOn: true })
+    expect(copy.threads[0].spots).toEqual([{ ...original.threads[0].spots[0], id: 'new-1' }])
+    expect(copy.correction).toEqual(original.correction)
+    expect(copy.correction).not.toBe(original.correction)
+    expect(original).toEqual(piece('A'))
+  })
+})

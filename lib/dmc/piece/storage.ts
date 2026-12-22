@@ -1,0 +1,94 @@
+/**
+ * Saved pieces, one per picture. Loading is strict: anything unreadable throws, so the caller
+ * can keep the data instead of overwriting it.
+ */
+
+import { MAX_LABEL, type ColorCorrection, type Piece, type PieceSpot, type PieceThread } from './piece'
+
+export const PIECES_KEY = 'colorwizard-pieces-v1'
+
+export interface PieceStore {
+  version: 1
+  pieces: Piece[]
+}
+
+export const emptyPieceStore = (): PieceStore => ({ version: 1, pieces: [] })
+
+const isHex = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const fraction = (value: unknown) => finite(value) && value >= 0 && value <= 1
+const filled = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const unique = (values: string[]) => new Set(values).size === values.length
+
+/** A label is stored trimmed, or not at all. */
+const isLabel = (value: unknown) =>
+  value === undefined || (filled(value) && value.length <= MAX_LABEL && value === value.trim())
+
+function isSpot(value: unknown): value is PieceSpot {
+  return record(value) && filled(value.id) && fraction(value.x) && fraction(value.y) &&
+    isHex(value.hex) && isLabel(value.label) && finite(value.at)
+}
+
+function isThread(value: unknown): value is PieceThread {
+  return record(value) && filled(value.number) && typeof value.name === 'string' && isHex(value.hex) &&
+    (value.colorConfidence === 'measured' || value.colorConfidence === 'approximate') &&
+    Array.isArray(value.spots) && value.spots.length > 0 && value.spots.every(isSpot)
+}
+
+function isCorrection(value: unknown): value is ColorCorrection | null {
+  return value === null || (record(value) && isHex(value.fabric) && (value.black === null || isHex(value.black)))
+}
+
+function isPiece(value: unknown): value is Piece {
+  if (!record(value) || !filled(value.pictureKey) || typeof value.pictureName !== 'string' ||
+      !isCorrection(value.correction) || typeof value.correctionOn !== 'boolean' ||
+      !finite(value.createdAt) || !finite(value.updatedAt) ||
+      !Array.isArray(value.threads) || !value.threads.every(isThread)) return false
+  return unique(value.threads.map(thread => thread.number)) &&
+    unique(value.threads.flatMap(thread => thread.spots.map(spot => spot.id)))
+}
+
+export function parsePieces(raw: string): PieceStore {
+  const parsed: unknown = JSON.parse(raw)
+  if (!record(parsed) || parsed.version !== 1 || !Array.isArray(parsed.pieces) || !parsed.pieces.every(isPiece)) {
+    throw new Error('Unrecognized saved pieces')
+  }
+  if (!unique(parsed.pieces.map(piece => piece.pictureKey))) throw new Error('Duplicate piece')
+  return { version: 1, pieces: parsed.pieces }
+}
+
+export function loadPieces(storage: Pick<Storage, 'getItem'>): PieceStore {
+  const raw = storage.getItem(PIECES_KEY)
+  return raw === null ? emptyPieceStore() : parsePieces(raw)
+}
+
+/** Write before acknowledging success. Quota and privacy errors must reach the caller. */
+export function storePieces(storage: Pick<Storage, 'setItem'>, store: PieceStore): void {
+  storage.setItem(PIECES_KEY, JSON.stringify(store))
+}
+
+/** Reads again first, so a piece saved by another tab is kept. Only this picture's piece is replaced. */
+export function savePiece(storage: Pick<Storage, 'getItem' | 'setItem'>, piece: Piece): PieceStore {
+  const { pieces } = loadPieces(storage)
+  const known = pieces.some(entry => entry.pictureKey === piece.pictureKey)
+  const store: PieceStore = {
+    version: 1,
+    pieces: known ? pieces.map(entry => entry.pictureKey === piece.pictureKey ? piece : entry) : [...pieces, piece],
+  }
+  storePieces(storage, store)
+  return store
+}
+
+/** The same choices on another picture, with spot ids of their own. */
+export function copyPiece(from: Piece, pictureKey: string, pictureName: string, now: number, makeId: () => string): Piece {
+  return {
+    ...from,
+    pictureKey,
+    pictureName,
+    correction: from.correction && { ...from.correction },
+    threads: from.threads.map(thread => ({ ...thread, spots: thread.spots.map(spot => ({ ...spot, id: makeId() })) })),
+    createdAt: now,
+    updatedAt: now,
+  }
+}
