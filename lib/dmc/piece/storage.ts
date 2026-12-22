@@ -63,9 +63,15 @@ export function loadPieces(storage: Pick<Storage, 'getItem'>): PieceStore {
   return raw === null ? emptyPieceStore() : parsePieces(raw)
 }
 
-/** Write before acknowledging success. Quota and privacy errors must reach the caller. */
+/**
+ * Write before acknowledging success. Quota and privacy errors must reach the caller.
+ * One invalid value would make every saved piece unreadable, so what can't be read back
+ * throws without being written.
+ */
 export function storePieces(storage: Pick<Storage, 'setItem'>, store: PieceStore): void {
-  storage.setItem(PIECES_KEY, JSON.stringify(store))
+  const raw = JSON.stringify(store)
+  parsePieces(raw)
+  storage.setItem(PIECES_KEY, raw)
 }
 
 /** Reads again first, so a piece saved by another tab is kept. Only this picture's piece is replaced. */

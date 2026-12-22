@@ -109,6 +109,24 @@ describe('piece storage', () => {
     expect(storage.setItem).not.toHaveBeenCalled()
   })
 
+  it('does not write a piece that could not be read back, and keeps what was stored', () => {
+    savePiece(storage, piece('A'))
+    const stored = storage.getItem(PIECES_KEY)
+    storage.setItem.mockClear()
+
+    const outside = piece('B')
+    outside.threads[0].spots[0].x = 1.2
+    const twice = piece('A')
+    twice.threads[0].spots.push({ ...twice.threads[0].spots[0] })
+
+    for (const bad of [outside, twice]) expect(() => savePiece(storage, bad)).toThrow()
+    expect(() => storePieces(storage, { version: 1, pieces: [outside] })).toThrow()
+
+    expect(storage.setItem).not.toHaveBeenCalled()
+    expect(storage.getItem(PIECES_KEY)).toBe(stored)
+    expect(loadPieces(storage).pieces).toEqual([piece('A')])
+  })
+
   it('keeps a piece another tab saved since this one loaded', () => {
     savePiece(storage, piece('A'))
     savePiece(storage, piece('B')) // another tab
