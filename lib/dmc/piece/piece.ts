@@ -103,6 +103,11 @@ export function isLastChoice(piece: Piece, last: RecordedChoice | null, number: 
     && samePlace(last.spot, spot)
 }
 
+/** Whether the piece's last change was this removal, so undoing it brings back nothing else. */
+export function isLastRemoval(piece: Piece, removal: { at: number } | null): boolean {
+  return removal !== null && removal.at === piece.updatedAt
+}
+
 const hasSpot = (piece: Piece, spotId: string) =>
   piece.threads.some(thread => thread.spots.some(spot => spot.id === spotId))
 

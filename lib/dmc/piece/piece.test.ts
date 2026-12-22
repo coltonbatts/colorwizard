@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPiece, hasChoice, isLastChoice, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
+import { emptyPiece, hasChoice, isLastChoice, isLastRemoval, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 const copper = { number: '720', name: 'Orange Spice Dark', hex: '#E55C1F', colorConfidence: 'approximate' as const }
@@ -149,5 +149,16 @@ describe('hasChoice', () => {
     expect(hasChoice(piece, '310', at)).toBe(false)
     expect(hasChoice(piece, '304', { ...at, x: 0.21 })).toBe(false)
     expect(hasChoice(removeSpot(piece, 'only', 6), '304', at)).toBe(false)
+  })
+})
+
+describe('isLastRemoval', () => {
+  it('holds until the piece changes again', () => {
+    const piece = recordSpot(recordSpot(start(), red, spot('a')), copper, spot('b'))
+    const removed = removeSpot(piece, 'a', 20)
+    expect(isLastRemoval(removed, { at: 20 })).toBe(true)
+    expect(isLastRemoval(removed, null)).toBe(false)
+    expect(isLastRemoval(relabelSpot(removed, 'b', 'hair', 30), { at: 20 })).toBe(false)
+    expect(isLastRemoval(piece, { at: 20 })).toBe(false)
   })
 })

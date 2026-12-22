@@ -456,9 +456,8 @@
 
 .continueButton {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 2px;
   width: 100%;
   min-height: 44px;
   padding: 10px 4px;
@@ -475,7 +474,6 @@
 }
 
 .continueButton small {
-  flex: none;
   font-size: 13px;
 }
 

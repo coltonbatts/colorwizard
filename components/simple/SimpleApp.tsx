@@ -95,6 +95,9 @@ const brushStorage = {
   setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
 }
 
+/** The day and time, the way the reader writes them. */
+const changedText = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
 function colorFromHex(hex: string): PickedColor | null {
   const rgb = hexToRgb(hex)
   return rgb ? { hex: hex.toUpperCase(), rgb } : null
@@ -324,6 +327,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       const [image, pictureKey] = await Promise.all([decode(), key?.() ?? null])
       const buffer = await createSourceBuffer(image, isMemoryConstrained() ? MAX_DIMENSION_CONSTRAINED : MAX_DIMENSION)
       if (request !== openRequestRef.current) return null
+      // A label still being typed is saved when its field loses the focus, which must be while its piece is open.
+      if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
       if (section) enterSection(section)
       setOriginalSource(buffer)
       restoreForPicture(pictureKey)
@@ -735,7 +740,13 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   // A picture with no threads has nothing to list, but may be a copy of one that does.
   const pieceStrip = piece && (piece.threads.length > 0
     ? <PieceStrip piece={piece} seeAllRef={setSeeAll} onSeeAll={() => { armTap(null); setPieceListOpen(true) }} />
-    : <ContinuePiece pieces={otherPieces} onChoose={(key) => { focusSeeAllRef.current = true; continueFrom(key) }} />)
+    : (
+      <ContinuePiece
+        pieces={otherPieces.map((entry) => ({ piece: entry, changed: changedText(entry.updatedAt) }))}
+        keepsCorrection={piece.correction !== null}
+        onChoose={(key) => { focusSeeAllRef.current = true; continueFrom(key) }}
+      />
+    ))
 
   const pieceList = piece && pieceListOpen && (
     <PieceListPanel
@@ -908,6 +919,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
         clickOnAimEnd={pieceTap !== null}
         discRadius={thread.isThreadSection && !thread.isThreadMapActive ? brushRadius(brush, source.width, source.height) : null}
         spots={thread.isThreadSection && !thread.isThreadMapActive ? spots : undefined}
+        spotsOf={shownSpots}
         point={canvasSetup.setupOpen || planMode || processMode || thread.isThreadMapActive || spots ? null : point}
         onSample={handleSample}
         onHoverPixel={thread.isThreadMapActive ? thread.handleHoverPixel : undefined}

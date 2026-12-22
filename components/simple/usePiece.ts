@@ -165,8 +165,8 @@ export function createPieceSession(storage: PieceStorage) {
       if (!from) return
       update((piece) => {
         const copy = copyPiece(from, piece.pictureKey, piece.pictureName, Date.now(), newId)
-        // With no correction to bring, one she already made for this picture stays.
-        return copy.correction ? copy : { ...copy, correction: piece.correction, correctionOn: piece.correctionOn }
+        // A correction already made was tapped on this picture, so it stays.
+        return piece.correction ? { ...copy, correction: piece.correction, correctionOn: piece.correctionOn } : copy
       })
     },
 

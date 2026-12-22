@@ -158,17 +158,21 @@ describe('the open piece', () => {
       expect(stored('old')).toEqual(before)
     })
 
-    it('brings the correction along, and keeps this picture’s own when there is none to bring', () => {
+    it('brings the correction along only when this picture has none of its own', () => {
       const correction = { fabric: '#F2ECE7', black: null }, mine = { fabric: '#E0D8C8', black: null }
       save('plain', 10, 'a')
       savePiece(storage, { ...addSpot('b')(emptyPiece('cast', 'cast.jpg', 1)), correction, correctionOn: true })
       const session = open()
-      session.update((piece) => ({ ...piece, correction: mine, correctionOn: true }))
-      session.continueFrom('plain')
-      expect(session.getState().piece).toMatchObject({ correction: mine, correctionOn: true })
-      session.undo()
       session.continueFrom('cast')
       expect(session.getState().piece).toMatchObject({ correction, correctionOn: true })
+      session.undo()
+      // Switched off is a choice about this picture too.
+      session.update((piece) => ({ ...piece, correction: mine, correctionOn: false }))
+      for (const from of ['plain', 'cast']) {
+        session.continueFrom(from)
+        expect(session.getState().piece).toMatchObject({ correction: mine, correctionOn: false, threads: [{ number: '304' }] })
+        session.undo()
+      }
     })
 
     it('offers a piece that could not be saved', () => {

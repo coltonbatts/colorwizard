@@ -5,7 +5,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { groupPiece, pieceListText, type PieceOrder } from '@/lib/dmc/piece/list'
-import { MAX_LABEL, pieceLabels, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot } from '@/lib/dmc/piece/piece'
+import { isLastRemoval, MAX_LABEL, pieceLabels, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot } from '@/lib/dmc/piece/piece'
 import { useCopy } from './readoutHooks'
 import styles from './piece.module.css'
 
@@ -186,7 +186,7 @@ export function PieceListPanel({ piece, canUndo, shownSpots, onUpdate, onUndo, o
   const headingRef = useRef<HTMLHeadingElement>(null)
   const undoRef = useRef<HTMLButtonElement>(null)
   const listText = pieceListText(piece)
-  const removed = removal?.at === piece.updatedAt ? removal : null
+  const removed = isLastRemoval(piece, removal) ? removal : null
 
   useEffect(() => {
     // Both hosts put the list straight in their scroller, which may be part way down the card.
@@ -265,18 +265,26 @@ export function PieceListPanel({ piece, canUndo, shownSpots, onUpdate, onUndo, o
   )
 }
 
+export interface ContinuePieceProps {
+  /** `changed` is when it last changed, as text, which tells pieces with the same picture name apart. */
+  pieces: readonly { piece: Piece; changed: string }[]
+  /** The open picture has a correction of its own, which stays. */
+  keepsCorrection: boolean
+  onChoose: (pictureKey: string) => void
+}
+
 /** For a picture with no threads yet, such as an edited copy of one she already worked from. */
-export function ContinuePiece({ pieces, onChoose }: { pieces: readonly Piece[]; onChoose: (pictureKey: string) => void }) {
+export function ContinuePiece({ pieces, keepsCorrection, onChoose }: ContinuePieceProps) {
   if (pieces.length === 0) return null
   return (
     <details className={styles.continue}>
       <summary>Continue a saved piece</summary>
-      <p>Copies its threads and color correction to this picture. The saved piece stays as it is.</p>
+      <p>{keepsCorrection ? 'Copies its threads to this picture.' : 'Copies its threads and color correction to this picture.'} The saved piece stays as it is.</p>
       <ul className={styles.rows}>
-        {pieces.map((piece) => (
+        {pieces.map(({ piece, changed }) => (
           <li key={piece.pictureKey}>
             <button type="button" className={styles.continueButton} onClick={() => onChoose(piece.pictureKey)}>
-              <span>{piece.pictureName}</span> <small>{countOf(piece.threads.length, 'thread')}</small>
+              <span>{piece.pictureName}</span> <small>{`${countOf(piece.threads.length, 'thread')} · ${changed}`}</small>
             </button>
           </li>
         ))}

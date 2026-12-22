@@ -55,12 +55,19 @@ describe('PieceList', () => {
 })
 
 describe('ContinuePiece', () => {
-  const render = (pieces: Piece[]) => renderToStaticMarkup(createElement(ContinuePiece, { pieces, onChoose: () => {} }))
+  const render = (pieces: Piece[], keepsCorrection = false) => renderToStaticMarkup(createElement(ContinuePiece, {
+    pieces: pieces.map((piece, index) => ({ piece, changed: `Dec ${index + 1}` })), keepsCorrection, onChoose: () => {},
+  }))
 
-  it('offers each piece by picture name and thread count', () => {
+  it('offers each piece by picture name, thread count and when it last changed', () => {
     const html = text(render([pieceOf([304], [310], [304]), { ...pieceOf([304]), pictureKey: 'B', pictureName: 'Bull.png' }]))
     expect(html).toContain('Continue a saved piece')
-    expect(html).toMatch(/Poppies\.jpg 2 threads Bull\.png 1 thread$/)
+    expect(html).toMatch(/Poppies\.jpg 2 threads · Dec 1 Bull\.png 1 thread · Dec 2$/)
+  })
+
+  it('says what is copied', () => {
+    expect(render([pieceOf([304])])).toContain('Copies its threads and color correction to this picture. The saved piece stays as it is.')
+    expect(render([pieceOf([304])], true)).toContain('Copies its threads to this picture. The saved piece stays as it is.')
   })
 
   it('is absent when there is nothing to continue', () => {

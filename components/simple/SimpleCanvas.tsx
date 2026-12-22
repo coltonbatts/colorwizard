@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rgbToHex } from '@/lib/color/conversions'
 import { averageDisc, loupeSpan, showsLoupe } from '@/lib/dmc/piece/brush'
+import { anySpotInView, spotOnStage } from '@/lib/dmc/piece/view'
 import { squintPixels, SQUINT_MAX_SIDE } from '@/lib/paint/squint'
 import { getPerceptualValue, getRelativeLuminance, linearToSRGB } from '@/lib/valueScale'
 import type { ImageCrop } from '@/lib/paint/canvasSetup'
@@ -104,6 +105,8 @@ interface SimpleCanvasProps {
   discRadius?: number | null
   /** Places to circle, 0..1 of the picture. */
   spots?: readonly { x: number; y: number }[]
+  /** Whose spots they are. A new one is brought into view if none of its spots is. */
+  spotsOf?: string | null
   /** Lifting a finger after aiming with the loupe counts as a click on the last spot aimed at. */
   clickOnAimEnd?: boolean
   /** Optional bright studio stage (used by Thread Studio) with light controls and archival mat framing. */
@@ -251,6 +254,7 @@ export default function SimpleCanvas({
   point,
   discRadius = null,
   spots,
+  spotsOf = null,
   clickOnAimEnd = false,
   lightStage = false,
   focusRegion = null,
@@ -570,6 +574,14 @@ export default function SimpleCanvas({
     )
   }, [animateToView, fitView.scale, focusRegion, size, source])
 
+  // Asking for spots that are all out of sight goes back to Fit. Editing the ones shown moves nothing.
+  const lastSpotsOfRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (spotsOf === lastSpotsOfRef.current || size.width === 0) return
+    lastSpotsOfRef.current = spotsOf
+    if (spotsOf !== null && spots?.length && !anySpotInView(spots, source, viewRef.current, size)) animateToView(null, { durationMs: 320 })
+  }, [animateToView, size, source, spots, spotsOf])
+
   // Notify hover pixel changes cleanly (null when leaving, touching, or panning).
   const lastReportedHoverRef = useRef<{ x: number; y: number } | null>(null)
   useEffect(() => {
@@ -673,9 +685,9 @@ export default function SimpleCanvas({
     drawGuide?.(ctx, { x: view.x, y: view.y, width: drawW, height: drawH })
 
     for (const spot of spots ?? []) {
-      // A spot is the corner of the pixel that was clicked; the ring goes around its middle.
+      const { x, y } = spotOnStage(spot, source, view)
       ctx.beginPath()
-      ctx.arc(view.x + (spot.x * source.width + 0.5) * view.scale, view.y + (spot.y * source.height + 0.5) * view.scale, SPOT_RING_RADIUS, 0, Math.PI * 2)
+      ctx.arc(x, y, SPOT_RING_RADIUS, 0, Math.PI * 2)
       // Heavier than the sample's circle: these have to be found, on bare fabric too.
       strokeOutline(ctx, 2, 1.5)
     }
