@@ -46,6 +46,9 @@ export function emptyPiece(pictureKey: string, pictureName: string, now: number)
   return { pictureKey, pictureName, correction: null, correctionOn: false, threads: [], createdAt: now, updatedAt: now }
 }
 
+/** Whether there is anything in the piece to lose. */
+export const holdsAnything = (piece: Piece) => piece.threads.length > 0 || piece.correction !== null
+
 /** The spot with its label trimmed and capped; a blank label is left off. */
 function labelled(spot: PieceSpot, label: string | undefined): PieceSpot {
   const rest = { ...spot }

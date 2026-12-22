@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyPiece, recordSpot, relabelSpot, removeSpot, type Piece } from './piece'
-import { copyPiece, emptyPieceStore, joinPieces, loadPieces, parsePieces, PIECES_KEY, savePiece, storePieces } from './storage'
+import { copyPiece, emptyPieceStore, joinPieces, loadPieces, mergePieces, parsePieces, PIECES_KEY, savePiece, storePieces, type PieceStore } from './storage'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 
@@ -180,6 +180,105 @@ describe('piece storage', () => {
       expect(joinPieces(base, base, corrected('#F0E8D8'))).toMatchObject({ correction: { fabric: '#F0E8D8' }, correctionOn: true })
       expect(joinPieces(null, base, corrected('#F0E8D8')).correction?.fabric).toBe('#F0E8D8')
       expect(joinPieces(base, corrected('#EEEEEE'), corrected('#F0E8D8')).correction?.fabric).toBe('#EEEEEE')
+    })
+  })
+
+  describe('merging pieces from a backup', () => {
+    const blue = { number: '825', name: 'Blue Dark', hex: '#47759E', colorConfidence: 'measured' as const }
+    const spotAt = (id: string, x: number, label?: string) => ({ id, x, y: 0.5, hex: '#A34628', at: 5, ...(label && { label }) })
+    const store = (...pieces: Piece[]): PieceStore => ({ version: 1, pieces })
+    const spots = (from: Piece) => from.threads.flatMap(thread => thread.spots.map(spot => `${thread.number}:${spot.id}`))
+    const empty = emptyPiece('A', 'Here', 1)
+    let next = 0
+    const makeId = () => `new-${++next}`
+    beforeEach(() => { next = 0 })
+
+    it('adds a new picture’s piece exactly, after the ones here', () => {
+      const merged = mergePieces(store(piece('A')), store(piece('B')), makeId)
+      expect(merged).toEqual({ store: store(piece('A'), piece('B')), piecesAdded: 1, spotsAdded: 1, labelsAdded: 0, correctionsAdded: 0 })
+    })
+
+    it('keeps the spots from both copies, and stores the same thread, position and color once', () => {
+      const here = recordSpot(recordSpot(empty, red, spotAt('a', 0.1)), red, spotAt('b', 0.2))
+      const file = [
+        [red, spotAt('x', 0.2)], // the same choice as b
+        [red, { ...spotAt('y', 0.2), hex: '#a34628' }], // and again: a hex is the same in either case
+        [red, { ...spotAt('z', 0.2), hex: '#111111' }],
+        [blue, spotAt('w', 0.2)],
+      ] as const
+      const incoming = file.reduce((into, [thread, spot]) => recordSpot(into, thread, spot), emptyPiece('A', 'File', 9))
+      const merged = mergePieces(store(here), store(incoming), makeId)
+      expect(spots(merged.store.pieces[0])).toEqual(['304:a', '304:b', '304:z', '825:w'])
+      expect(merged).toMatchObject({ piecesAdded: 0, spotsAdded: 2 })
+    })
+
+    it('keeps the local correction, labels, name and dates', () => {
+      const here = { ...recordSpot(empty, red, spotAt('a', 0.1, 'Hair')), correction: { fabric: '#EEEEEE', black: null }, correctionOn: false }
+      const file = { ...recordSpot(emptyPiece('A', 'File', 50), red, spotAt('x', 0.1, 'Bull')), correction: { fabric: '#F0E8D8', black: '#111111' }, correctionOn: true }
+      const merged = mergePieces(store(here), store(file), makeId)
+      expect(merged).toEqual({ store: store(here), piecesAdded: 0, spotsAdded: 0, labelsAdded: 0, correctionsAdded: 0 })
+    })
+
+    it('takes the file’s label and correction where there is none here, and counts them', () => {
+      const file = { ...recordSpot(emptyPiece('A', 'File', 50), red, spotAt('x', 0.1, 'Bull')), correction: { fabric: '#F0E8D8', black: null }, correctionOn: true }
+      const merged = mergePieces(store(recordSpot(empty, red, spotAt('a', 0.1))), store(file), makeId)
+      expect(merged).toMatchObject({ spotsAdded: 0, labelsAdded: 1, correctionsAdded: 1 })
+      expect(merged.store.pieces[0]).toMatchObject({ correction: file.correction, correctionOn: true })
+      expect(merged.store.pieces[0].threads[0].spots).toEqual([spotAt('a', 0.1, 'Bull')])
+    })
+
+    it('gives a colliding spot id a new one, under any thread', () => {
+      const here = recordSpot(empty, red, spotAt('a', 0.1))
+      const file = recordSpot(emptyPiece('A', 'File', 9), blue, spotAt('a', 0.9))
+      const merged = mergePieces(store(here), store(file), makeId).store
+      expect(spots(merged.pieces[0])).toEqual(['304:a', '825:new-1'])
+      expect(parsePieces(JSON.stringify(merged))).toEqual(merged)
+    })
+
+    it('never loses a spot, changes nothing the second time, and always parses', () => {
+      let seed = 20261222
+      const random = () => { // mulberry32
+        seed = (seed + 0x6d2b79f5) | 0
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+      }
+      const pick = <T,>(from: T[]): T => from[Math.floor(random() * from.length)]
+      const maybe = <T,>(value: T) => random() < 0.5 ? value : null
+      // Few places and ids, so choices repeat and ids collide within and across pictures.
+      const randomPiece = (key: string): Piece => {
+        let made = emptyPiece(key, pick(['One', 'Two']), Math.floor(random() * 9))
+        for (let id = 1; id <= 7; id++) {
+          if (random() < 0.5) made = recordSpot(made, pick([red, blue]), { ...spotAt(String(id), pick([0, 0.5, 1]), pick(['Hair', 'Bull', undefined])), hex: pick(['#A34628', '#a34628', '#112233']) })
+        }
+        return { ...made, correction: maybe({ fabric: pick(['#EEEEEE', '#F0E8D8']), black: maybe('#111111') }), correctionOn: random() < 0.5 }
+      }
+      const randomStore = () => store(...['A', 'B', 'C'].filter(() => random() < 0.6).map(randomPiece))
+      const flat = (from: PieceStore) => from.pieces.flatMap(p => p.threads.flatMap(t => t.spots.map(spot =>
+        ({ spot, place: [p.pictureKey, t.number, spot.x, spot.y, spot.hex.toLowerCase()].join() }))))
+
+      for (let round = 0; round < 400; round++) {
+        const here = randomStore(), file = randomStore()
+        const before = JSON.stringify([here, file])
+        let id = 0
+        const ids = () => String(++id) // the first ones are often taken
+        const first = mergePieces(here, file, ids)
+        const kept = flat(first.store)
+
+        expect(parsePieces(JSON.stringify(first.store))).toEqual(first.store)
+        for (const { spot, place } of flat(here)) {
+          const found = kept.find(entry => entry.place === place && entry.spot.id === spot.id)
+          expect(found?.spot).toMatchObject(spot)
+        }
+        const places = new Set(kept.map(entry => entry.place))
+        for (const { place } of flat(file)) expect(places.has(place)).toBe(true)
+        expect(kept).toHaveLength(flat(here).length + first.spotsAdded)
+
+        const nothing = { piecesAdded: 0, spotsAdded: 0, labelsAdded: 0, correctionsAdded: 0 }
+        expect(mergePieces(first.store, file, ids)).toEqual({ store: first.store, ...nothing })
+        expect(mergePieces(here, here, ids)).toEqual({ store: here, ...nothing })
+        expect(JSON.stringify([here, file])).toBe(before)
+      }
     })
   })
 

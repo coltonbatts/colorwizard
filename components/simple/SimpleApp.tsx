@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { flushSync } from 'react-dom'
+import { importInOrder } from '@/lib/libraryBackup'
 import { averageColorAt, DEMO_PICTURE, firstSamplePixel } from '@/lib/demoPicture'
 import WelcomeDoors, { type Incoming } from './WelcomeDoors'
 import WelcomeWizard from './WelcomeWizard'
@@ -146,7 +147,10 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const palette = usePaintPalette()
   const pigments = useMemo(() => resolvePalettePigments(palette.colors), [palette])
 
-  const { piece, saveState: pieceSaveState, canUndo: canUndoPiece, undo: undoPiece, otherPieces, openFor: openPiece, update: updatePiece, continueFrom } = usePiece()
+  const {
+    piece, saveState: pieceSaveState, canUndo: canUndoPiece, undo: undoPiece, otherPieces, openFor: openPiece, update: updatePiece, continueFrom,
+    allPieces, savedPieces, importPieces, takeBackImport,
+  } = usePiece()
   const [lastChoice, setLastChoice] = useState<RecordedChoice | null>(null)
   // The list of the piece's threads, in place of Match, and the thread whose spots are on the picture.
   const [pieceListOpen, setPieceListOpen] = useState(false)
@@ -549,8 +553,14 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const libraryTools = (
     <LibraryTools
       library={lib.library}
-      canWrite={lib.savedReadable}
-      onImport={lib.importBackup}
+      libraryReadable={lib.savedReadable}
+      pieces={allPieces}
+      savedPieces={savedPieces}
+      onImport={(merged, filePieces) => importInOrder(
+        () => !filePieces || importPieces(filePieces),
+        () => !merged || lib.importBackup(merged),
+        () => !filePieces || takeBackImport(),
+      )}
     />
   )
 

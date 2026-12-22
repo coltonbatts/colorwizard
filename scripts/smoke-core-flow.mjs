@@ -756,7 +756,7 @@ async function backupFlow(name, options) {
     await file.saveAs(backupPath)
     const backup = JSON.parse(await readFile(backupPath, 'utf8'))
     assert.equal(backup.format, 'colorwizard-library')
-    assert.equal(backup.formatVersion, 1)
+    assert.equal(backup.formatVersion, 2)
     assert.deepEqual(backup.library, original)
     await restoreStatus(first.page).filter({ hasText: 'Pictures aren’t included.' }).waitFor()
   } finally { await first.context.close() }
@@ -778,7 +778,7 @@ async function backupFlow(name, options) {
     }
     await refuse({ name: 'notes.json', mimeType: 'application/json', buffer: Buffer.from('{broken') }, 'isn’t readable as JSON')
     await refuse({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"colors": []}') }, 'isn’t a ColorWizard backup.')
-    await refuse({ name: 'newer.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'colorwizard-library', formatVersion: 2, library: {} })) }, 'newer version of ColorWizard')
+    await refuse({ name: 'newer.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'colorwizard-library', formatVersion: 3, library: {} })) }, 'newer version of ColorWizard')
     await refuse({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'colorwizard-library', formatVersion: 1, library: { version: 2, colors: [{ id: 'x', hex: 'red' }] } })) }, 'looks damaged')
 
     // A real backup shows what it will do first. Cancel writes nothing.

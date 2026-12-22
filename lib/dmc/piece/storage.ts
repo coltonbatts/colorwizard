@@ -132,3 +132,64 @@ export function joinPieces(base: Piece | null, mine: Piece, theirs: Piece): Piec
     updatedAt: Math.max(mine.updatedAt, theirs.updatedAt),
   }
 }
+
+export interface PieceMerge {
+  store: PieceStore
+  /** Pictures that had no piece here. Their spots are counted in `spotsAdded` too. */
+  piecesAdded: number
+  spotsAdded: number
+  /** Spots here that had no label and took the file's. */
+  labelsAdded: number
+  /** Pieces here that had no color correction and took the file's. */
+  correctionsAdded: number
+}
+
+/**
+ * Merges a backup's pieces into the ones here and never removes anything; joinPieces, for two tabs,
+ * honors removals. Pieces match by picture. The same thread for the same color in the same place is
+ * one spot. What both have stays as it is here; the file fills in only what is missing.
+ */
+export function mergePieces(local: PieceStore, incoming: PieceStore, makeId: () => string): PieceMerge {
+  const merge: PieceMerge = { store: local, piecesAdded: 0, spotsAdded: 0, labelsAdded: 0, correctionsAdded: 0 }
+  const pieces = new Map(local.pieces.map(piece => [piece.pictureKey, piece]))
+
+  for (const theirs of incoming.pieces) {
+    const mine = pieces.get(theirs.pictureKey)
+    if (!mine) {
+      pieces.set(theirs.pictureKey, theirs)
+      merge.piecesAdded++
+      merge.spotsAdded += theirs.threads.reduce((sum, thread) => sum + thread.spots.length, 0)
+      continue
+    }
+
+    const ids = new Set(mine.threads.flatMap(thread => thread.spots.map(spot => spot.id)))
+    const threads = new Map(mine.threads.map(thread => [thread.number, { ...thread, spots: [...thread.spots] }]))
+    for (const { spots, ...details } of theirs.threads) {
+      const thread = threads.get(details.number) ?? { ...details, spots: [] }
+      threads.set(details.number, thread)
+      for (const spot of spots) {
+        const here = thread.spots.filter(own => own.x === spot.x && own.y === spot.y && own.hex.toLowerCase() === spot.hex.toLowerCase())
+        if (here.length === 0) {
+          let { id } = spot
+          while (ids.has(id)) id = makeId()
+          ids.add(id)
+          thread.spots.push({ ...spot, id })
+          merge.spotsAdded++
+        } else if (spot.label && !here.some(own => own.label)) {
+          thread.spots[thread.spots.indexOf(here[0])] = { ...here[0], label: spot.label }
+          merge.labelsAdded++
+        }
+      }
+    }
+
+    const takesCorrection = !mine.correction && !!theirs.correction
+    if (takesCorrection) merge.correctionsAdded++
+    pieces.set(mine.pictureKey, {
+      ...mine,
+      ...(takesCorrection && { correction: theirs.correction, correctionOn: theirs.correctionOn }),
+      threads: [...threads.values()],
+    })
+  }
+
+  return { ...merge, store: { version: 1, pieces: [...pieces.values()] } }
+}

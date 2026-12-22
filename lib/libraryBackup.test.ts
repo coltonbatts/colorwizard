@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { backupFileName, buildBackup, describeMerge, MAX_BACKUP_BYTES, mergeLibraries, nothingToImport, parseBackup } from './libraryBackup'
+import {
+  backupFileName, buildBackup, describeDownload, describeImported, describeMerge, importInOrder, MAX_BACKUP_BYTES, mergeLibraries, nothingToImport, parseBackup,
+} from './libraryBackup'
 import { createCollection, emptyLibrary, MAX_COLLECTIONS, parseLibrary, saveColor, setMembership, setNote, type ColorLibrary } from './colorLibrary'
+import { emptyPiece, recordSpot } from './dmc/piece/piece'
+import { emptyPieceStore, type PieceStore } from './dmc/piece/storage'
 import type { SpectralRecipe } from './spectral/types'
 
 const recipe = (hex: string): SpectralRecipe => ({
@@ -19,6 +23,10 @@ function library(spec: { hex: string; id: string; at: number; note?: string; inC
   }
   return lib
 }
+const pieces: PieceStore = { version: 1, pieces: [{
+  ...recordSpot(emptyPiece('A', 'Poppies.jpg', 1), thread, { id: 's1', x: 0.25, y: 0.75, hex: '#A34628', label: 'Hair', at: 2 }),
+  correction: { fabric: '#F0E8D8', black: null }, correctionOn: true,
+}] }
 let n = 0
 const makeId = () => `new-${++n}`
 
@@ -26,8 +34,40 @@ describe('backup file', () => {
   const lib = library([{ hex: '#C45C3E', id: 'a', at: 5, note: 'roof', inCollections: ['k1'] }], [['k1', 'Roof']])
 
   it('round-trips every color, recipe, thread, note and collection', () => {
-    const parsed = parseBackup(buildBackup(lib, Date.UTC(2026, 9, 13)))
-    expect(parsed).toEqual({ ok: true, library: lib, exportedAt: '2026-10-13T00:00:00.000Z' })
+    const parsed = parseBackup(buildBackup(lib, emptyPieceStore(), Date.UTC(2026, 9, 13)))
+    expect(parsed).toEqual({ ok: true, library: lib, pieces: emptyPieceStore(), exportedAt: '2026-10-13T00:00:00.000Z' })
+  })
+
+  it('round-trips pieces in version 2', () => {
+    const text = buildBackup(emptyLibrary(), pieces, 0)
+    expect(JSON.parse(text).formatVersion).toBe(2)
+    expect(parseBackup(text)).toMatchObject({ ok: true, library: emptyLibrary(), pieces })
+  })
+
+  it('restores a version 1 backup with no pieces', () => {
+    const text = JSON.stringify({ format: 'colorwizard-library', formatVersion: 1, exportedAt: 'then', library: lib })
+    expect(parseBackup(text)).toEqual({ ok: true, library: lib, pieces: emptyPieceStore(), exportedAt: 'then' })
+  })
+
+  it('refuses the whole file when its pieces are damaged', () => {
+    const file = JSON.parse(buildBackup(lib, pieces, 0))
+    file.pieces.pieces[0].threads[0].spots[0].x = 2
+    expect(parseBackup(JSON.stringify(file))).toEqual({ ok: false, problem: 'damaged' })
+    delete file.pieces
+    expect(parseBackup(JSON.stringify(file))).toEqual({ ok: false, problem: 'damaged' })
+  })
+
+  it('refuses version 3', () => {
+    const file = { ...JSON.parse(buildBackup(lib, pieces, 0)), formatVersion: 3 }
+    expect(parseBackup(JSON.stringify(file))).toEqual({ ok: false, problem: 'newer-version' })
+  })
+
+  it('can restore a backup made when this browser’s storage was full', () => {
+    // Browsers keep about 5 million characters for a site.
+    const spot = { id: '6f1c0f0e-5b0f-4c55-9a51-0d9b8f3c2a10', x: 0.123456789, y: 0.987654321, hex: '#A34628', at: 1790000000000 }
+    const spots = Array.from({ length: Math.ceil(5_300_000 / JSON.stringify(spot).length) }, () => spot)
+    const full: PieceStore = { version: 1, pieces: [{ ...pieces.pieces[0], threads: [{ ...pieces.pieces[0].threads[0], spots }] }] }
+    expect(buildBackup(emptyLibrary(), full, 0).length).toBeLessThan(MAX_BACKUP_BYTES)
   })
 
   it('names the file by local date', () => {
@@ -41,7 +81,7 @@ describe('backup file', () => {
     ['a list', '[]', 'not-colorwizard'],
     ['null', 'null', 'not-colorwizard'],
     ['a raw library without the wrapper', JSON.stringify(emptyLibrary()), 'not-colorwizard'],
-    ['a newer format', JSON.stringify({ format: 'colorwizard-library', formatVersion: 2, library: emptyLibrary() }), 'newer-version'],
+    ['a newer format', JSON.stringify({ format: 'colorwizard-library', formatVersion: 99, library: emptyLibrary() }), 'newer-version'],
     ['no format version', JSON.stringify({ format: 'colorwizard-library', library: emptyLibrary() }), 'damaged'],
     ['format version 0', JSON.stringify({ format: 'colorwizard-library', formatVersion: 0, library: emptyLibrary() }), 'damaged'],
     ['a missing library', JSON.stringify({ format: 'colorwizard-library', formatVersion: 1 }), 'damaged'],
@@ -161,5 +201,48 @@ describe('describeMerge', () => {
   })
   it('explains skipped collections', () => {
     expect(describeMerge({ added: 1, updated: 0, kept: 0, collectionsAdded: 0, collectionsSkipped: 2 }, file)).toContain('2 collections can’t be added')
+  })
+
+  it('says what pieces it adds, and still that nothing is deleted', () => {
+    const none = { added: 0, updated: 0, kept: 0, collectionsAdded: 0, collectionsSkipped: 0 }
+    expect(describeMerge(none, { colors: 0, collections: 0, pieces: 1 }, { piecesAdded: 1, spotsAdded: 3 }))
+      .toBe('This file has 0 colors, 0 collections and 1 piece. Importing will add 1 piece and 3 thread spots. Nothing is deleted.')
+    expect(describeMerge({ ...none, added: 2 }, { ...file, pieces: 2 }, { piecesAdded: 0, spotsAdded: 1, labelsAdded: 2, correctionsAdded: 1 }))
+      .toBe('This file has 3 colors, 1 collection and 2 pieces. Importing will add 2 new colors, add 1 thread spot, fill in 2 missing labels and add 1 color correction. Nothing is deleted.')
+    expect(describeMerge(none, { ...file, pieces: 1 }, { piecesAdded: 0, spotsAdded: 0 })).toContain('Importing will change nothing.')
+  })
+})
+
+describe('what the library says afterwards', () => {
+  const report = { added: 2, updated: 0, kept: 0, collectionsAdded: 1, collectionsSkipped: 0 }
+  it('counts what was imported', () => {
+    const nothing = { piecesAdded: 0, spotsAdded: 0, labelsAdded: 0, correctionsAdded: 0 }
+    expect(describeImported(report, nothing)).toBe('Imported: 2 added, 0 updated, 1 collection added.')
+    expect(describeImported(report, { ...nothing, piecesAdded: 1, spotsAdded: 3 })).toBe('Imported: 2 added, 0 updated, 1 collection added. For pieces: 1 piece and 3 thread spots added.')
+    expect(describeImported({ ...report, added: 0, collectionsAdded: 0 }, { ...nothing, labelsAdded: 1, correctionsAdded: 1 }))
+      .toBe('Imported for pieces: 1 label filled in, 1 color correction added.')
+  })
+
+  it('says what a download has, and what could not be read', () => {
+    const all = { colors: 2, pieces: 0, colorsReadable: true, piecesReadable: true }
+    expect(describeDownload('f.json', all)).toBe('Downloaded f.json. It has 2 colors, their notes and collections. Pictures aren’t included.')
+    expect(describeDownload('f.json', { ...all, pieces: 1 })).toBe('Downloaded f.json. It has 2 colors, their notes and collections, and 1 piece with its threads. Pictures aren’t included.')
+    expect(describeDownload('f.json', { ...all, colors: 0, pieces: 2 })).toBe('Downloaded f.json. It has 2 pieces with their threads. Pictures aren’t included.')
+    expect(describeDownload('f.json', { ...all, piecesReadable: false })).toContain('Saved pieces couldn’t be read, so they couldn’t be included. Pictures')
+    expect(describeDownload('f.json', { ...all, colors: 0, pieces: 1, colorsReadable: false })).toContain('Saved colors couldn’t be read, so they couldn’t be included. Pictures')
+  })
+})
+
+describe('importInOrder', () => {
+  const run = (pieces: boolean, library: boolean, takeBack: boolean) => {
+    const calls: string[] = []
+    const step = (name: string, result: boolean) => () => { calls.push(name); return result }
+    return [importInOrder(step('pieces', pieces), step('library', library), step('back', takeBack)), ...calls]
+  }
+  it('saves pieces, then colors, and takes the pieces back when the colors fail', () => {
+    expect(run(true, true, true)).toEqual(['saved', 'pieces', 'library'])
+    expect(run(false, true, true)).toEqual(['failed', 'pieces'])
+    expect(run(true, false, true)).toEqual(['failed', 'pieces', 'library', 'back'])
+    expect(run(true, false, false)).toEqual(['partly', 'pieces', 'library', 'back'])
   })
 })

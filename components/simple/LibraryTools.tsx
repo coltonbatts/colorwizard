@@ -1,40 +1,60 @@
 'use client'
 
-/** Back up the saved colors to a file, and restore them from one. Restoring merges; nothing is deleted. */
+/** Back up the saved colors and thread pieces to a file, and restore them from one. Restoring merges; nothing is deleted. */
 
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ColorLibrary } from '@/lib/colorLibrary'
+import { holdsAnything } from '@/lib/dmc/piece/piece'
+import { emptyPieceStore, mergePieces, type PieceStore } from '@/lib/dmc/piece/storage'
 import { newId } from '@/lib/newId'
 import {
-  BACKUP_PROBLEM_TEXT, backupFileName, buildBackup, describeMerge, MAX_BACKUP_BYTES, mergeLibraries, nothingToImport, parseBackup,
-  type MergeReport,
+  BACKUP_PROBLEM_TEXT, backupFileName, buildBackup, describeDownload, describeImported, describeMerge, MAX_BACKUP_BYTES, mergeLibraries,
+  noPiecesToImport, nothingToImport, parseBackup, type ImportResult,
 } from '@/lib/libraryBackup'
 import styles from './simple.module.css'
 
 interface LibraryToolsProps {
   library: ColorLibrary
-  /** False when saved data can't be read here: restoring is off so it can't overwrite what is there. */
-  canWrite: boolean
-  /** Stores the merged library. Returns whether it was stored. */
-  onImport: (merged: ColorLibrary) => boolean
+  /** False when saved colors can't be read here: restoring is off so it can't overwrite what is there. */
+  libraryReadable: boolean
+  /** Everything to back up, saved or not. */
+  pieces: PieceStore
+  /** What is saved, which a file is compared with. Null when it can't be read, which turns restoring off too. */
+  savedPieces: PieceStore | null
+  /** Stores the merged colors and the file's pieces. Null for either means the file has nothing new for it. */
+  onImport: (merged: ColorLibrary | null, filePieces: PieceStore | null) => ImportResult
 }
 
-interface Pending {
-  merged: ColorLibrary
-  report: MergeReport
-  fileCounts: { colors: number; collections: number }
+interface BackupContents {
+  library: ColorLibrary
+  pieces: PieceStore
 }
 
-export default function LibraryTools({ library, canWrite, onImport }: LibraryToolsProps) {
+/** What importing the file would do now. */
+function planImport(file: BackupContents, library: ColorLibrary, savedPieces: PieceStore | null) {
+  const { library: merged, report } = mergeLibraries(library, file.library, () => newId())
+  const pieces = mergePieces(savedPieces ?? emptyPieceStore(), file.pieces, () => newId())
+  return { merged, report, pieces, sameColors: nothingToImport(report), samePieces: noPiecesToImport(pieces) }
+}
+
+const IMPORT_FAILED = 'Couldn’t save the import on this device, so nothing was changed. Try again.'
+const IMPORT_PARTLY_SAVED =
+  'The import was only partly saved on this device: the pieces were added, but the colors couldn’t be. Nothing was deleted. Try again.'
+
+export default function LibraryTools({ library, libraryReadable, pieces, savedPieces, onImport }: LibraryToolsProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [pending, setPending] = useState<Pending | null>(null)
+  const [pending, setPending] = useState<BackupContents | null>(null)
+  // Worked out again if a color or a piece is saved while the preview is open, so importing can't drop it.
+  const plan = useMemo(() => pending && planImport(pending, library, savedPieces), [library, pending, savedPieces])
+  const piecesToKeep = pieces.pieces.filter(holdsAnything)
+  const canWrite = libraryReadable && savedPieces !== null
 
   const download = () => {
     const now = Date.now()
     const name = backupFileName(now)
-    const url = URL.createObjectURL(new Blob([buildBackup(library, now)], { type: 'application/json' }))
+    const url = URL.createObjectURL(new Blob([buildBackup(library, { version: 1, pieces: piecesToKeep }, now)], { type: 'application/json' }))
     const link = document.createElement('a')
     link.href = url
     link.download = name
@@ -43,7 +63,12 @@ export default function LibraryTools({ library, canWrite, onImport }: LibraryToo
     link.remove()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     setProblem(null)
-    setStatus(`Downloaded ${name}. It has ${library.colors.length} ${library.colors.length === 1 ? 'color' : 'colors'}, their notes and collections. Pictures aren’t included.`)
+    setStatus(describeDownload(name, {
+      colors: library.colors.length,
+      pieces: piecesToKeep.length,
+      colorsReadable: libraryReadable,
+      piecesReadable: savedPieces !== null,
+    }))
   }
 
   const choose = async (file: File | undefined) => {
@@ -56,19 +81,16 @@ export default function LibraryTools({ library, canWrite, onImport }: LibraryToo
     try { text = await file.text() } catch { return setProblem('Couldn’t read that file.') }
     const parsed = parseBackup(text)
     if (!parsed.ok) return setProblem(BACKUP_PROBLEM_TEXT[parsed.problem])
-    const { library: merged, report } = mergeLibraries(library, parsed.library, () => newId())
-    if (nothingToImport(report)) return setStatus('Everything in that file is already saved here. Nothing changed.')
-    setPending({ merged, report, fileCounts: { colors: parsed.library.colors.length, collections: parsed.library.collections.length } })
+    const { sameColors, samePieces } = planImport(parsed, library, savedPieces)
+    if (sameColors && samePieces) return setStatus('Everything in that file is already saved here. Nothing changed.')
+    setPending({ library: parsed.library, pieces: parsed.pieces })
   }
 
   const confirm = () => {
-    if (!pending) return
-    if (onImport(pending.merged)) {
-      const { added, updated, collectionsAdded } = pending.report
-      setStatus(`Imported: ${added} added, ${updated} updated, ${collectionsAdded} ${collectionsAdded === 1 ? 'collection' : 'collections'} added.`)
-    } else {
-      setProblem('Couldn’t save the imported colors on this device, so nothing was changed. Try again.')
-    }
+    if (!pending || !plan) return
+    const result = onImport(plan.sameColors ? null : plan.merged, plan.samePieces ? null : pending.pieces)
+    if (result === 'saved') setStatus(describeImported(plan.report, plan.pieces))
+    else setProblem(result === 'partly' ? IMPORT_PARTLY_SAVED : IMPORT_FAILED)
     setPending(null)
   }
 
@@ -83,13 +105,17 @@ export default function LibraryTools({ library, canWrite, onImport }: LibraryToo
         onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = '' }}
       />
       <div className={styles.libraryButtons}>
-        {library.colors.length > 0 && <button type="button" className={styles.linkButton} onClick={download}>Download a backup</button>}
+        {(library.colors.length > 0 || piecesToKeep.length > 0) && <button type="button" className={styles.linkButton} onClick={download}>Download a backup</button>}
         <button type="button" className={styles.linkButton} disabled={!canWrite} onClick={() => inputRef.current?.click()}>Restore from a backup…</button>
       </div>
-      {!canWrite && <p className={styles.smallNote}>Saved colors can’t be read in this browser, so restoring is off to protect what is there.</p>}
-      {pending && (
+      {!canWrite && <p className={styles.smallNote}>Saved {libraryReadable ? 'pieces' : 'colors'} can’t be read in this browser, so restoring is off to protect what is there.</p>}
+      {pending && plan && (
         <div className={styles.importPreview} role="group" aria-label="Import preview">
-          <p>{describeMerge(pending.report, pending.fileCounts)}</p>
+          <p>{describeMerge(plan.report, {
+            colors: pending.library.colors.length,
+            collections: pending.library.collections.length,
+            pieces: pending.pieces.pieces.length,
+          }, plan.pieces)}</p>
           <div>
             <button type="button" onClick={confirm}>Import</button>
             <button type="button" className={styles.linkButton} onClick={() => setPending(null)}>Cancel</button>

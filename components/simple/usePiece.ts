@@ -7,8 +7,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { newId } from '@/lib/newId'
-import { emptyPiece, type Piece } from '@/lib/dmc/piece/piece'
-import { copyPiece, joinPieces, loadPieces, PIECES_KEY, savePiece } from '@/lib/dmc/piece/storage'
+import { emptyPiece, holdsAnything, type Piece } from '@/lib/dmc/piece/piece'
+import {
+  copyPiece, emptyPieceStore, joinPieces, loadPieces, mergePieces, PIECES_KEY, savePiece, storePieces, type PieceStore,
+} from '@/lib/dmc/piece/storage'
 
 type PieceStorage = Pick<Storage, 'getItem' | 'setItem'>
 
@@ -24,9 +26,15 @@ export interface PieceState {
   canUndo: boolean
   /** Pieces this picture could carry on, newest first: only while it can be recognized and has no threads. */
   otherPieces: Piece[]
+  /** What storage holds, or null when it can't be read. */
+  savedPieces: PieceStore | null
+  /** Every piece there is to back up: the saved ones, with this visit's unsaved ones on top. */
+  allPieces: PieceStore
 }
 
-const CLOSED: PieceState = { piece: null, saveState: 'saved', canUndo: false, otherPieces: [] }
+const CLOSED: PieceState = {
+  piece: null, saveState: 'saved', canUndo: false, otherPieces: [], savedPieces: emptyPieceStore(), allPieces: emptyPieceStore(),
+}
 
 /** Callers check first that what is stored can be read, so a failure here is a failed write. */
 export function persistPiece(storage: PieceStorage, piece: Piece): 'saved' | 'failed' {
@@ -55,25 +63,42 @@ export function createPieceSession(storage: PieceStorage) {
   let base: Piece | null = null
   const unsaved = new Map<string, UnsavedPiece>()
   const listeners = new Set<() => void>()
+  /** Puts everything back as it was before the last import. */
+  let takeBack: (() => boolean) | null = null
 
-  const otherPiecesFor = (piece: Piece | null): Piece[] => {
-    if (!piece?.pictureKey || piece.threads.length > 0) return []
-    let found: Piece[] = []
-    try {
-      found = loadPieces(storage).pieces
-    } catch {
-      /* the save state says so; pieces held here can still be offered */
+  /**
+   * The saved pieces with this visit's unsaved ones on top, joined with any newer saved copy.
+   * `toWrite` leaves out what must never be written.
+   */
+  const withUnsaved = (saved: PieceStore, open: Piece | null, toWrite = false): PieceStore => {
+    const byKey = new Map(saved.pieces.map((piece) => [piece.pictureKey, piece]))
+    for (const [key, held] of unsaved) {
+      if (toWrite && held.neverWrite) continue
+      const found = byKey.get(key)
+      const isNewer = found && JSON.stringify(found) !== JSON.stringify(held.base)
+      byKey.set(key, isNewer ? joinPieces(held.base, held.piece, found) : held.piece)
     }
-    const byKey = new Map(found.map((entry) => [entry.pictureKey, entry]))
-    for (const [key, held] of unsaved) byKey.set(key, held.piece)
-    byKey.delete(piece.pictureKey)
-    return [...byKey.values()].filter((entry) => entry.threads.length > 0).sort((a, b) => b.updatedAt - a.updatedAt)
+    // If storage was cleared or damaged, a piece that was saved may be left only on screen.
+    if (open?.pictureKey && !byKey.has(open.pictureKey) && holdsAnything(open)) byKey.set(open.pictureKey, open)
+    return { version: 1, pieces: [...byKey.values()] }
   }
 
   const show = (piece: Piece | null, saveState: PieceSaveState) => {
-    state = { piece, saveState, canUndo: past.length > 0, otherPieces: otherPiecesFor(piece) }
+    let savedPieces: PieceStore | null = null
+    try {
+      savedPieces = loadPieces(storage)
+    } catch {
+      /* null says so; this visit's pieces can still be offered and backed up */
+    }
+    const allPieces = withUnsaved(savedPieces ?? emptyPieceStore(), piece)
+    const otherPieces = !piece?.pictureKey || piece.threads.length > 0 ? [] : allPieces.pieces
+      .filter((entry) => entry.pictureKey !== piece.pictureKey && entry.threads.length > 0)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+    state = { piece, saveState, canUndo: past.length > 0, otherPieces, savedPieces, allPieces }
     listeners.forEach((listener) => listener())
   }
+
+  const refresh = () => show(state.piece, state.saveState)
 
   /** The stored copy of a picture's piece. Throws when storage can't be read. */
   const readStored = (key: string) => loadPieces(storage).pieces.find((piece) => piece.pictureKey === key) ?? null
@@ -125,8 +150,33 @@ export function createPieceSession(storage: PieceStorage) {
     keep(next)
   }
 
+  /** Shows the open picture's piece after an import. Its undo steps would take the file's spots away. */
+  const showImported = (merged: PieceStore, incoming: PieceStore) => {
+    const { piece, saveState } = state
+    if (!piece?.pictureKey) {
+      refresh()
+      return
+    }
+    past = []
+    if (saveState === 'unreadable' && holdsAnything(piece)) {
+      holdUnreadable(withFile(piece, incoming))
+      return
+    }
+    base = merged.pieces.find((entry) => entry.pictureKey === piece.pictureKey) ?? null
+    show(base ?? piece, 'saved')
+  }
+
+  /** One piece with what a backup has for its picture. */
+  const withFile = (piece: Piece, incoming: PieceStore): Piece => {
+    const pieces = incoming.pieces.filter((entry) => entry.pictureKey === piece.pictureKey)
+    return mergePieces({ version: 1, pieces: [piece] }, { version: 1, pieces }, newId).store.pieces[0]
+  }
+
   return {
     getState: () => state,
+
+    /** Reads what is saved again, for when no picture has been opened. */
+    refresh,
 
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -181,13 +231,16 @@ export function createPieceSession(storage: PieceStorage) {
     storageChanged(key: string | null) {
       const { piece, saveState } = state
       if (key !== PIECES_KEY && key !== null) return
-      if (!piece || saveState === 'session' || saveState === 'unreadable') return
+      if (!piece || saveState === 'session' || saveState === 'unreadable') {
+        refresh()
+        return
+      }
       try {
         const found = readStored(piece.pictureKey)
         // Cleared storage doesn't take away what is on screen; the next change saves it again.
         if (!found || !isNews(found)) {
-          // The write may have been another piece this picture could carry on.
-          if (piece.threads.length === 0) show(piece, saveState)
+          // The write may have been another picture's piece.
+          refresh()
           return
         }
         if (saveState === 'failed') {
@@ -200,6 +253,52 @@ export function createPieceSession(storage: PieceStorage) {
       } catch {
         show(piece, 'unreadable')
       }
+    },
+
+    /**
+     * Merges a backup's pieces into what is saved now, and saves this visit's unsaved pieces with them.
+     * Returns whether it was written; if not, nothing changed.
+     */
+    importPieces(incoming: PieceStore): boolean {
+      if (incoming.pieces.length === 0) return true
+      const before = { state, past, base, unsaved: new Map(unsaved) }
+      let raw: string | null
+      let merged: PieceStore
+      try {
+        raw = storage.getItem(PIECES_KEY)
+        const open = state.saveState === 'unreadable' ? null : state.piece
+        merged = mergePieces(withUnsaved(loadPieces(storage), open, true), incoming, newId).store
+        storePieces(storage, merged)
+      } catch {
+        return false
+      }
+      for (const [key, held] of before.unsaved) {
+        if (held.neverWrite) unsaved.set(key, { ...held, piece: withFile(held.piece, incoming) })
+        else unsaved.delete(key)
+      }
+      showImported(merged, incoming)
+
+      takeBack = () => {
+        try {
+          storage.setItem(PIECES_KEY, raw ?? JSON.stringify(emptyPieceStore()))
+        } catch {
+          return false
+        }
+        unsaved.clear()
+        for (const [key, held] of before.unsaved) unsaved.set(key, held)
+        past = before.past
+        base = before.base
+        show(before.state.piece, before.state.saveState)
+        return true
+      }
+      return true
+    },
+
+    /** Undoes importPieces. Only for straight after it, before anything else changes. Returns whether it worked. */
+    takeBackImport(): boolean {
+      const undoImport = takeBack
+      takeBack = null
+      return undoImport?.() ?? true
     },
   }
 }
@@ -217,8 +316,17 @@ export function usePiece() {
   useEffect(() => {
     const onStorage = (event: StorageEvent) => session.storageChanged(event.key)
     window.addEventListener('storage', onStorage)
+    session.refresh()
     return () => window.removeEventListener('storage', onStorage)
   }, [session])
 
-  return { ...state, undo: session.undo, openFor: session.openFor, update: session.update, continueFrom: session.continueFrom }
+  return {
+    ...state,
+    undo: session.undo,
+    openFor: session.openFor,
+    update: session.update,
+    continueFrom: session.continueFrom,
+    importPieces: session.importPieces,
+    takeBackImport: session.takeBackImport,
+  }
 }

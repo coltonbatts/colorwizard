@@ -306,12 +306,14 @@ describe('the open piece', () => {
       storage.setItem.mockImplementationOnce(full)
       session.update(addSpot('b'))
       savePiece(storage, addSpot('z')(emptyPiece('B', 'Bull', 1)))
-      const before = session.getState()
+      const { piece } = session.getState()
       session.storageChanged(PIECES_KEY)
-      session.storageChanged('something-else')
       // The unsaved change is still there, and can still be undone.
-      expect(session.getState()).toBe(before)
-      expect(before).toMatchObject({ saveState: 'failed', canUndo: true })
+      const heard = session.getState()
+      expect(heard.piece).toBe(piece)
+      expect(heard).toMatchObject({ saveState: 'failed', canUndo: true })
+      session.storageChanged('something-else')
+      expect(session.getState()).toBe(heard)
     })
 
     it('keeps what is on screen when the data becomes unreadable', () => {
@@ -324,6 +326,162 @@ describe('the open piece', () => {
       session.update(addSpot('b'))
       expect(spotIds(session.getState().piece)).toEqual(['a', 'b'])
       expect(storage.setItem).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('backing up and importing', () => {
+    const file = (...pieces: Piece[]) => ({ version: 1 as const, pieces })
+    const made = (key: string, id: string, x = 0.1) =>
+      recordSpot(emptyPiece(key, `${key}.jpg`, 1), red, { id, x, y: 0.5, hex: '#A34628', at: 10 })
+    const allSpots = (session: ReturnType<typeof open>) =>
+      session.getState().allPieces.pieces.map((piece) => `${piece.pictureKey}:${spotIds(piece)}`)
+
+    it('lists what is stored before any picture opens, and what another tab saves', () => {
+      savePiece(storage, made('B', 'b'))
+      const session = createPieceSession(storage)
+      session.refresh()
+      expect(allSpots(session)).toEqual(['B:b'])
+      savePiece(storage, made('C', 'c'))
+      session.storageChanged(PIECES_KEY)
+      expect(allSpots(session)).toEqual(['B:b', 'C:c'])
+      expect(session.getState().savedPieces?.pieces).toHaveLength(2)
+    })
+
+    it('lists unsaved pieces on top of stored ones, joined with a newer stored copy', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      storage.setItem.mockImplementationOnce(full)
+      session.update(addSpot('b'))
+      expect(allSpots(session)).toEqual(['A:a,b'])
+      expect(spotIds(session.getState().savedPieces?.pieces[0])).toEqual(['a'])
+      session.openFor('B', 'Bull')
+      savePiece(storage, addSpot('c')(stored('A')!))
+      session.storageChanged(PIECES_KEY)
+      expect(allSpots(session)).toEqual(['A:a,b,c'])
+    })
+
+    it('leaves out a picture that can’t be recognized, and keeps its piece and undo through an import', () => {
+      const session = open(null)
+      session.update(addSpot('a'))
+      expect(allSpots(session)).toEqual([])
+      expect(session.importPieces(file(made('B', 'b')))).toBe(true)
+      expect(session.getState()).toMatchObject({ saveState: 'session', canUndo: true })
+      expect(spotIds(session.getState().piece)).toEqual(['a'])
+    })
+
+    it('says when stored pieces can’t be read, lists only this visit’s, and refuses an import', () => {
+      storage.getItem.mockReturnValue('damaged')
+      const session = open()
+      session.update(addSpot('a'))
+      expect(session.getState().savedPieces).toBeNull()
+      expect(allSpots(session)).toEqual(['A:a'])
+      expect(session.importPieces(file(made('B', 'b')))).toBe(false)
+      expect(storage.setItem).not.toHaveBeenCalled()
+    })
+
+    it('shows the open picture’s merged piece and clears the history', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      expect(session.importPieces(file(made('A', 'x'), made('B', 'b')))).toBe(true)
+      expect(session.getState()).toMatchObject({ saveState: 'saved', canUndo: false, piece: { pictureName: 'Poppies' } })
+      expect(spotIds(session.getState().piece)).toEqual(['a', 'x'])
+      expect(stored('A')).toEqual(session.getState().piece)
+      session.update(addSpot('b'))
+      expect(spotIds(stored('A'))).toEqual(['a', 'x', 'b'])
+      expect(spotIds(stored('B'))).toEqual(['b'])
+    })
+
+    it('merges with what another tab stored a moment ago', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      savePiece(storage, addSpot('t')(stored('A')!)) // no storage event reaches this tab
+      savePiece(storage, made('C', 'c'))
+      session.importPieces(file(made('A', 'x')))
+      expect(spotIds(stored('A'))).toEqual(['a', 't', 'x'])
+      expect(spotIds(stored('C'))).toEqual(['c'])
+    })
+
+    it('saves unsaved pieces with the import, open or not', () => {
+      const session = open()
+      const working = storage.setItem.getMockImplementation()!
+      storage.setItem.mockImplementation(full)
+      session.update(addSpot('a'))
+      session.openFor('B', 'Bull')
+      session.update(addSpot('b'))
+      storage.setItem.mockImplementation(working)
+      expect(session.importPieces(file(made('A', 'x')))).toBe(true)
+      expect(spotIds(stored('A'))).toEqual(['a', 'x'])
+      expect(spotIds(stored('B'))).toEqual(['b'])
+      expect(session.getState()).toMatchObject({ saveState: 'saved', piece: { pictureKey: 'B' } })
+    })
+
+    it('changes nothing when the import can’t be written', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      storage.setItem.mockImplementation(full)
+      session.update(addSpot('b'))
+      const before = session.getState()
+      expect(session.importPieces(file(made('A', 'x')))).toBe(false)
+      expect(session.getState()).toBe(before)
+      expect(spotIds(stored('A'))).toEqual(['a'])
+      session.undo()
+      expect(spotIds(session.getState().piece)).toEqual(['a'])
+    })
+
+    it('adds the file’s spots to a piece that must never be written, and doesn’t write that piece', () => {
+      const readable = storage.getItem.getMockImplementation()!
+      storage.getItem.mockReturnValue('damaged')
+      const session = open()
+      session.update(addSpot('a'))
+      storage.getItem.mockImplementation(readable)
+      expect(session.importPieces(file(made('A', 'x')))).toBe(true)
+      expect(spotIds(stored('A'))).toEqual(['x'])
+      expect(session.getState().saveState).toBe('unreadable')
+      expect(spotIds(session.getState().piece)).toEqual(['a', 'x'])
+      session.openFor('B', 'Bull')
+      session.openFor('A', 'Poppies')
+      expect(spotIds(session.getState().piece)).toEqual(['a', 'x'])
+    })
+
+    it('keeps a piece still on screen after storage was cleared', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      storage.setItem(PIECES_KEY, JSON.stringify(file()))
+      session.storageChanged(null)
+      expect(allSpots(session)).toEqual(['A:a'])
+      session.importPieces(file(made('A', 'x')))
+      expect(spotIds(stored('A'))).toEqual(['a', 'x'])
+    })
+
+    it('takes an import back: storage, unsaved changes, screen and undo', () => {
+      const session = open()
+      session.update(addSpot('a'))
+      storage.setItem.mockImplementationOnce(full)
+      session.update(addSpot('b'))
+      const before = session.getState()
+      const raw = storage.getItem(PIECES_KEY)
+      session.importPieces(file(made('A', 'x'), made('B', 'b')))
+      expect(session.takeBackImport()).toBe(true)
+      expect(storage.getItem(PIECES_KEY)).toBe(raw)
+      expect(session.getState()).toEqual(before)
+      session.undo()
+      expect(spotIds(session.getState().piece)).toEqual(['a'])
+    })
+
+    it('takes back an import into a browser with no pieces', () => {
+      const session = open()
+      session.importPieces(file(made('B', 'b')))
+      expect(session.takeBackImport()).toBe(true)
+      expect(loadPieces(storage).pieces).toEqual([])
+    })
+
+    it('says when an import can’t be taken back, and keeps showing what is stored', () => {
+      const session = open()
+      session.importPieces(file(made('A', 'x')))
+      storage.setItem.mockImplementation(full)
+      expect(session.takeBackImport()).toBe(false)
+      expect(spotIds(session.getState().piece)).toEqual(['x'])
+      expect(stored('A')).toEqual(session.getState().piece)
     })
   })
 })
