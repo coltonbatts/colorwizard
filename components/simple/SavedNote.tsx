@@ -16,6 +16,13 @@ export default function SavedNote({ note, onCommit }: SavedNoteProps) {
   const [text, setText] = useState(note)
   const [status, setStatus] = useState<'saved' | 'failed' | null>(null)
 
+  // Another tab changed the note. What is being typed here stays; otherwise the box shows the new note.
+  const [known, setKnown] = useState(note)
+  if (note !== known) {
+    setKnown(note)
+    if (text.trim() === known.trim()) setText(note)
+  }
+
   const commit = () => {
     if (text.trim() === note.trim()) return
     setStatus(onCommit(text) ? 'saved' : 'failed')

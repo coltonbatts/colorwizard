@@ -169,6 +169,34 @@ export function storeLibrary(storage: Pick<Storage, 'setItem'>, library: ColorLi
   storage.setItem(LIBRARY_KEY, JSON.stringify(library))
 }
 
+export type LibraryChange =
+  | { status: 'saved'; library: ColorLibrary }
+  /** Nothing was written: what is stored can't be read, so it is kept, or the write itself failed. */
+  | { status: 'unreadable' | 'failed' }
+
+/**
+ * Makes one change to what is stored now, not to the copy on screen, which another tab may have
+ * outdated. `shown` is that copy; it is used only while nothing has been stored under this key.
+ */
+export function changeLibrary(
+  storage: Pick<Storage, 'getItem' | 'setItem'>, shown: ColorLibrary, change: (library: ColorLibrary) => ColorLibrary,
+): LibraryChange {
+  let current: ColorLibrary
+  try {
+    const raw = storage.getItem(LIBRARY_KEY)
+    current = raw === null ? shown : parseLibrary(raw)
+  } catch {
+    return { status: 'unreadable' }
+  }
+  const library = change(current)
+  try {
+    storeLibrary(storage, library)
+  } catch {
+    return { status: 'failed' }
+  }
+  return { status: 'saved', library }
+}
+
 export const findByHex = (library: ColorLibrary, hex: string) =>
   library.colors.find(color => color.hex === hex.toUpperCase())
 

@@ -21,8 +21,8 @@ interface LibraryToolsProps {
   pieces: PieceStore
   /** What is saved, which a file is compared with. Null when it can't be read, which turns restoring off too. */
   savedPieces: PieceStore | null
-  /** Stores the merged colors and the file's pieces. Null for either means the file has nothing new for it. */
-  onImport: (merged: ColorLibrary | null, filePieces: PieceStore | null) => ImportResult
+  /** Merges the file's colors and pieces into what is saved. Null for either means the file has nothing new for it. */
+  onImport: (fileColors: ColorLibrary | null, filePieces: PieceStore | null) => ImportResult
 }
 
 interface BackupContents {
@@ -32,9 +32,9 @@ interface BackupContents {
 
 /** What importing the file would do now. */
 function planImport(file: BackupContents, library: ColorLibrary, savedPieces: PieceStore | null) {
-  const { library: merged, report } = mergeLibraries(library, file.library, () => newId())
+  const { report } = mergeLibraries(library, file.library, () => newId())
   const pieces = mergePieces(savedPieces ?? emptyPieceStore(), file.pieces, () => newId())
-  return { merged, report, pieces, sameColors: nothingToImport(report), samePieces: noPiecesToImport(pieces) }
+  return { report, pieces, sameColors: nothingToImport(report), samePieces: noPiecesToImport(pieces) }
 }
 
 const IMPORT_FAILED = 'Couldn’t save the import on this device, so nothing was changed. Try again.'
@@ -89,7 +89,7 @@ export default function LibraryTools({ library, libraryReadable, pieces, savedPi
 
   const confirm = () => {
     if (!pending || !plan) return
-    const result = onImport(plan.sameColors ? null : plan.merged, plan.samePieces ? null : pending.pieces)
+    const result = onImport(plan.sameColors ? null : pending.library, plan.samePieces ? null : pending.pieces)
     if (result === 'saved') setStatus(describeImported(plan.report, plan.pieces))
     else setProblem(result === 'partly' ? IMPORT_PARTLY_SAVED : IMPORT_FAILED)
     setPending(null)

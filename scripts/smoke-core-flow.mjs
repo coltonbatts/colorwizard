@@ -602,6 +602,74 @@ async function keepFlow(name, options) {
   } finally { await context.close() }
 }
 
+/** Two tabs share one saved library, so neither may write over what the other saved. */
+async function tabsFlow(name, options) {
+  const context = await browser.newContext(options)
+  const pages = [await context.newPage(), await context.newPage()]
+  const issues = pages.map(watch)
+  const touch = !!options.hasTouch
+  const [first, second] = pages
+  const stored = () => first.evaluate(key => JSON.parse(localStorage.getItem(key)).colors, savedKey)
+  const hexes = async () => (await stored()).map(color => color.hex)
+  const savedIn = (page, hex) => page.getByRole('button', { name: `Open saved color ${hex}`, exact: true })
+  try {
+    for (const page of pages) await page.goto(origin, { waitUntil: 'networkidle' })
+    await typeFirst(first, touch, '#4F7A3A')
+    await typeFirst(second, touch, '#C45C3E')
+    await saveAndRead(first, touch, '#4F7A3A')
+    await saveAndRead(second, touch, '#C45C3E')
+    assert.deepEqual(await hexes(), ['#4F7A3A', '#C45C3E'], 'Saving in one tab dropped a color saved in the other')
+
+    // Each tab shows what the other saved, and a note changed there isn't put back by leaving the field here.
+    await showDisclosure(first, 'Library')
+    await savedIn(first, '#C45C3E').waitFor()
+    await tap(first, savedIn(first, '#C45C3E'), touch)
+    for (const page of pages) await showDisclosure(page, 'Notes and collections')
+    await second.getByLabel('Note').fill('Brick wall')
+    await second.getByLabel('Note').blur()
+    await first.waitForFunction(() => document.querySelector('#saved-note')?.value === 'Brick wall')
+    await first.getByLabel('Note').focus()
+    await first.getByLabel('Note').blur()
+    assert.equal((await stored())[1].note, 'Brick wall')
+
+    // A color removed in one tab stays removed when the other saves.
+    if (!touch) await savedIn(first, '#4F7A3A').hover()
+    await tap(first, first.getByRole('button', { name: 'Remove saved color #4F7A3A', exact: true }), touch)
+    await second.getByLabel('Note').fill('Brick wall, shaded side')
+    await second.getByLabel('Note').blur()
+    assert.deepEqual((await stored()).map(({ hex, note }) => [hex, note]), [['#C45C3E', 'Brick wall, shaded side']])
+    assert.deepEqual(issues, [[], []], 'Browser console failures')
+    console.log(`${name}-tabs: passed`)
+    results.push({ name: `${name}-tabs`, status: 'passed', touch, consoleIssues: issues })
+  } finally { await context.close() }
+}
+
+/** A picture pasted while a note is being typed replaces the color, but not before the note is saved. */
+async function pasteOverNoteFlow(name, options) {
+  const context = await browser.newContext(options)
+  const page = await context.newPage()
+  const issues = watch(page)
+  try {
+    await page.goto(origin, { waitUntil: 'networkidle' })
+    await typeFirst(page, !!options.hasTouch, '#4F7A3A')
+    await saveAndRead(page, !!options.hasTouch, '#4F7A3A')
+    await showDisclosure(page, 'Notes and collections')
+    await page.getByLabel('Note').fill('Leaves, second pass')
+    await page.getByLabel('Note').evaluate((field, base64) => {
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], 'pasted.png', { type: 'image/png' }))
+      field.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }, (await readFile(terracottaFixture)).toString('base64'))
+    await canvas(page).waitFor({ state: 'visible' })
+    await page.locator('#saved-note').waitFor({ state: 'detached' })
+    const [saved] = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).colors, savedKey)
+    assert.equal(saved.note, 'Leaves, second pass', 'Pasting a picture lost the note being typed')
+    assert.deepEqual(issues, [], 'Browser console failures')
+    console.log(`${name}-paste-over-note: passed`)
+    results.push({ name: `${name}-paste-over-note`, status: 'passed', touch: !!options.hasTouch, consoleIssues: issues })
+  } finally { await context.close() }
+}
+
 async function collectionsFlow(name, options) {
   const context = await browser.newContext(options)
   const page = await context.newPage()
@@ -1544,6 +1612,8 @@ const flows = {
   ],
   understand: [() => understandFlow('desktop-1440', desktop), () => understandFlow('phone-390', phone)],
   keep: [() => keepFlow('desktop-1440', desktop), () => keepFlow('phone-390', phone)],
+  tabs: [() => tabsFlow('desktop-1440', desktop), () => tabsFlow('phone-390', phone)],
+  note: [() => pasteOverNoteFlow('desktop-1440', desktop), () => pasteOverNoteFlow('phone-390', phone)],
   collections: [() => collectionsFlow('desktop-1440', desktop), () => collectionsFlow('phone-390', phone)],
   backup: [() => backupFlow('desktop-1440', desktop), () => backupFlow('phone-390', phone)],
   thread: [() => threadFlow('phone-390', phone), () => threadFlow('phone-320', smallPhone)],

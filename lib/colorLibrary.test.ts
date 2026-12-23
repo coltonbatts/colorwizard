@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  collectionNameProblem, colorsIn, createCollection, deleteCollection, emptyLibrary, setMembership, MAX_COLLECTIONS, findByHex, LIBRARY_KEY, loadLibrary, migrateV1, parseLibrary, removeColor, saveColor, setNote, storeLibrary,
+  changeLibrary, collectionNameProblem, colorsIn, createCollection, deleteCollection, emptyLibrary, setMembership, MAX_COLLECTIONS, findByHex, LIBRARY_KEY, loadLibrary, migrateV1, parseLibrary, removeColor, saveColor, setNote, storeLibrary,
   type ColorLibrary,
 } from './colorLibrary'
 import { SIMPLE_SAVED_KEY, type SavedPaintColor } from './simpleSavedColors'
@@ -251,5 +251,53 @@ describe('collections', () => {
     const { library } = two()
     const withMember = setMembership(library, 'c1', 'k1', true, 5)
     expect(() => parseLibrary(JSON.stringify(damage(withMember)))).toThrow()
+  })
+})
+
+describe('changeLibrary', () => {
+  const memory = (items: Record<string, string> = {}) => ({
+    items,
+    getItem: (key: string) => items[key] ?? null,
+    setItem: (key: string, value: string) => { items[key] = value },
+  })
+  const add = (id: string, hex: string) => (library: ColorLibrary) => saveColor(library, { id, hex, name: '', now: 1 }).library
+  const hexes = (storage: ReturnType<typeof memory>) => loadLibrary(storage).colors.map(color => color.hex)
+
+  it('keeps what another tab saved, edited and removed since this copy was read', () => {
+    const storage = memory()
+    const stale = add('b', '#397DA8')(add('a', '#C45C3E')(emptyLibrary()))
+    storeLibrary(storage, stale)
+    changeLibrary(storage, stale, library => setNote(add('c', '#4F7A3A')(removeColor(library, 'a')), 'b', 'theirs', 2))
+    const result = changeLibrary(storage, stale, add('d', '#123456'))
+    expect(hexes(storage)).toEqual(['#397DA8', '#4F7A3A', '#123456'])
+    expect(loadLibrary(storage).colors[0].note).toBe('theirs')
+    expect(result).toEqual({ status: 'saved', library: loadLibrary(storage) })
+  })
+
+  it('updates a color both tabs saved instead of adding a twin', () => {
+    const storage = memory()
+    changeLibrary(storage, emptyLibrary(), add('a', '#C45C3E'))
+    changeLibrary(storage, emptyLibrary(), add('b', '#C45C3E'))
+    expect(loadLibrary(storage).colors.map(color => color.id)).toEqual(['a'])
+  })
+
+  it('saves what is on screen when nothing is stored, as after a move from v1 or cleared storage', () => {
+    const storage = memory({ [SIMPLE_SAVED_KEY]: JSON.stringify({ version: 1, colors: [v1] }) })
+    changeLibrary(storage, loadLibrary(storage), add('n', '#C45C3E'))
+    expect(hexes(storage)).toEqual(['#397DA8', '#C45C3E'])
+  })
+
+  it('writes nothing over saved colors it can’t read', () => {
+    const storage = memory({ [LIBRARY_KEY]: '{"version":3}' })
+    expect(changeLibrary(storage, emptyLibrary(), add('a', '#C45C3E'))).toEqual({ status: 'unreadable' })
+    expect(storage.items[LIBRARY_KEY]).toBe('{"version":3}')
+    const blocked = { getItem: () => { throw new Error('blocked') }, setItem: vi.fn() }
+    expect(changeLibrary(blocked, emptyLibrary(), add('a', '#C45C3E'))).toEqual({ status: 'unreadable' })
+    expect(blocked.setItem).not.toHaveBeenCalled()
+  })
+
+  it('says when the write failed', () => {
+    const full = { getItem: () => null, setItem: () => { throw new Error('full') } }
+    expect(changeLibrary(full, emptyLibrary(), add('a', '#C45C3E'))).toEqual({ status: 'failed' })
   })
 })

@@ -360,8 +360,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       const [image, pictureKey] = await Promise.all([decode(), key?.() ?? null])
       const buffer = await createSourceBuffer(image, isMemoryConstrained() ? MAX_DIMENSION_CONSTRAINED : MAX_DIMENSION)
       if (request !== openRequestRef.current) return null
-      // A label still being typed is saved when its field loses the focus, which must be while its piece is open.
-      if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+      // A label or note still being typed is saved when its field loses the focus, which must be while its piece or color is open.
+      const typing = document.activeElement
+      if (typing instanceof HTMLInputElement || typing instanceof HTMLTextAreaElement) typing.blur()
       if (section) enterSection(section)
       setOriginalSource(buffer)
       restoreForPicture(pictureKey)
@@ -585,9 +586,9 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
       libraryReadable={lib.savedReadable}
       pieces={allPieces}
       savedPieces={savedPieces}
-      onImport={(merged, filePieces) => importInOrder(
+      onImport={(fileColors, filePieces) => importInOrder(
         () => !filePieces || importPieces(filePieces),
-        () => !merged || lib.importBackup(merged),
+        () => !fileColors || lib.importBackup(fileColors),
         () => !filePieces || takeBackImport(),
       )}
     />

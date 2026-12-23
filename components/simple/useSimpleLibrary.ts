@@ -2,21 +2,23 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import {
+  changeLibrary,
   collectionNameProblem,
   createCollection,
   deleteCollection,
   emptyLibrary,
   findByHex,
+  LIBRARY_KEY,
   loadLibrary,
   removeColor,
   saveColor,
   setMembership,
   setNote,
-  storeLibrary,
   type ColorLibrary,
   type SaveInput,
   type SavedColor,
 } from '@/lib/colorLibrary'
+import { mergeLibraries } from '@/lib/libraryBackup'
 import { newId } from '@/lib/newId'
 import type { PickedColor, SamplePoint } from './SimpleCanvas'
 import type { ThreadSavePayload } from './ThreadStudio'
@@ -119,37 +121,65 @@ export function useSimpleLibrary({ color, threadColor, point, pictureName }: Use
     }
   }, [])
 
-  const updateLibrary = useCallback((next: ColorLibrary) => {
-    if (!savedReadable) return false
-    try {
-      storeLibrary(window.localStorage, next)
-      setLibrary(next)
-      setSaveError(null)
-      return true
-    } catch {
-      setSaveError(LIBRARY_SAVE_ERROR)
-      return false
-    }
-  }, [savedReadable])
-
-  const refreshSaved = useCallback((next: ColorLibrary) => {
+  const accept = useCallback((next: ColorLibrary) => {
+    setLibrary(next)
     setSavedColor((current) => findUpdatedSavedColor(current, next))
+    setCollectionFilter((current) => next.collections.some((entry) => entry.id === current) ? current : null)
   }, [])
+
+  // Another tab saved. Cleared storage doesn't take away what is on screen; the next change saves it again.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== LIBRARY_KEY || event.newValue === null) return
+      try {
+        accept(loadLibrary(window.localStorage))
+        setSavedReadable(true)
+        setSaveError((current) => current === LIBRARY_LOAD_ERROR ? null : current)
+      } catch {
+        setSaveError(LIBRARY_LOAD_ERROR)
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [accept])
+
+  /** Saves a change to what is stored now. Returns the new library, or null when it wasn't saved. */
+  const updateLibrary = useCallback((change: (current: ColorLibrary) => ColorLibrary): ColorLibrary | null => {
+    if (!savedReadable) return null
+    // Reaching for localStorage can itself throw, so it happens inside changeLibrary's guards.
+    const storage = {
+      getItem: (key: string) => window.localStorage.getItem(key),
+      setItem: (key: string, value: string) => window.localStorage.setItem(key, value),
+    }
+    const result = changeLibrary(storage, library, change)
+    if (result.status !== 'saved') {
+      setSaveError(result.status === 'failed' ? LIBRARY_SAVE_ERROR : LIBRARY_LOAD_ERROR)
+      return null
+    }
+    accept(result.library)
+    setSaveError(null)
+    return result.library
+  }, [accept, library, savedReadable])
 
   const saveCurrent = useCallback((result: Pick<SaveInput, 'name' | 'paint' | 'thread'>) => {
     const picked = result.thread ? threadColor : color
     if (!picked) return null
-    const next = saveColor(library, {
-      id: newId(),
-      hex: picked.hex,
-      now: Date.now(),
-      pictureName: point ? pictureName : undefined,
-      ...result,
+    let updated = false
+    const next = updateLibrary((current) => {
+      const saved = saveColor(current, {
+        id: newId(),
+        hex: picked.hex,
+        now: Date.now(),
+        pictureName: point ? pictureName : undefined,
+        ...result,
+      })
+      updated = saved.updated
+      return saved.library
     })
-    if (!updateLibrary(next.library)) return null
-    setSavedColor(next.color)
-    return next.updated ? ('updated' as const) : ('created' as const)
-  }, [color, library, pictureName, point, threadColor, updateLibrary])
+    if (!next) return null
+    setSavedColor(findByHex(next, picked.hex) ?? null)
+    return updated ? ('updated' as const) : ('created' as const)
+  }, [color, pictureName, point, threadColor, updateLibrary])
 
   const saveThreadDirect = useCallback((
     thread: ThreadSavePayload,
@@ -157,105 +187,99 @@ export function useSimpleLibrary({ color, threadColor, point, pictureName }: Use
   ) => {
     const hex = (options?.sampleHex ?? thread.hex).toUpperCase()
     const now = Date.now()
-    const saved = saveColor(library, {
-      id: newId(),
-      hex,
-      name: options?.colorName || thread.name,
-      now,
-      pictureName: point && options?.sampleHex ? pictureName : undefined,
-      thread,
+    let updated = false
+    const next = updateLibrary((current) => {
+      const saved = saveColor(current, {
+        id: newId(),
+        hex,
+        name: options?.colorName || thread.name,
+        now,
+        pictureName: point && options?.sampleHex ? pictureName : undefined,
+        thread,
+      })
+      updated = saved.updated
+      return options?.collectionId
+        ? setMembership(saved.library, saved.color.id, options.collectionId, true, now)
+        : saved.library
     })
-    const finalLibrary = options?.collectionId
-      ? setMembership(saved.library, saved.color.id, options.collectionId, true, now)
-      : saved.library
-    if (!updateLibrary(finalLibrary)) return null
-    if (threadColor?.hex === hex) {
-      setSavedColor(finalLibrary.colors.find((entry) => entry.id === saved.color.id) ?? saved.color)
-    }
-    return saved.updated ? ('updated' as const) : ('created' as const)
-  }, [library, pictureName, point, threadColor?.hex, updateLibrary])
+    if (!next) return null
+    if (threadColor?.hex === hex) setSavedColor(findByHex(next, hex) ?? null)
+    return updated ? ('updated' as const) : ('created' as const)
+  }, [pictureName, point, threadColor?.hex, updateLibrary])
 
   const saveThreadsBatch = useCallback((
     threadsToSave: ThreadSavePayload[],
     options?: { collectionId?: string | null },
   ) => {
     if (threadsToSave.length === 0) return 0
-    const { library: working, count } = saveThreadsIntoLibrary(library, threadsToSave, {
+    const saved = updateLibrary((current) => saveThreadsIntoLibrary(current, threadsToSave, {
       now: Date.now(),
       createId: newId,
       collectionId: options?.collectionId,
-    })
-    if (!updateLibrary(working)) return 0
-    refreshSaved(working)
-    return count
-  }, [library, refreshSaved, updateLibrary])
+    }).library)
+    return saved ? threadsToSave.length : 0
+  }, [updateLibrary])
 
   const saveThreadMapPull = useCallback((threadsToSave: ThreadSavePayload[], requestedName: string) => {
-    const built = buildThreadMapPullLibrary(library, threadsToSave, requestedName, {
-      now: Date.now(),
-      createId: newId,
-      pictureName,
+    let built: ReturnType<typeof buildThreadMapPullLibrary> = null
+    const saved = threadsToSave.length > 0 && updateLibrary((current) => {
+      built = buildThreadMapPullLibrary(current, threadsToSave, requestedName, {
+        now: Date.now(),
+        createId: newId,
+        pictureName,
+      })
+      return built?.library ?? current
     })
-    if (!built) return null
-    if (!updateLibrary(built.library)) return null
-    refreshSaved(built.library)
-    if (built.collectionId) setCollectionFilter(built.collectionId)
-    return built.collectionName
-  }, [library, pictureName, refreshSaved, updateLibrary])
+    const pull = built as ReturnType<typeof buildThreadMapPullLibrary>
+    if (!saved || !pull) return null
+    if (pull.collectionId) setCollectionFilter(pull.collectionId)
+    return pull.collectionName
+  }, [pictureName, updateLibrary])
 
-  const createNamedCollection = useCallback((name: string) => {
-    const problem = collectionNameProblem(library, name)
+  /** Returns the new collection's id, or why it wasn't made. With a color, puts it in the collection too. */
+  const addCollection = useCallback((name: string, failure: string, colorId?: string) => {
+    const id = newId()
+    const now = Date.now()
+    let problem = collectionNameProblem(library, name)
     if (problem) return problem
-    const made = createCollection(library, { id: newId(), name, now: Date.now() })
-    if (!made.collection || !updateLibrary(made.library)) return PULL_SAVE_ERROR
-    return { id: made.collection.id }
+    const saved = updateLibrary((current) => {
+      // Another tab may have just taken the name.
+      problem = collectionNameProblem(current, name)
+      const made = createCollection(current, { id, name, now }).library
+      return colorId ? setMembership(made, colorId, id, true, now) : made
+    })
+    return problem ?? (saved ? { id } : failure)
   }, [library, updateLibrary])
 
-  const toggleCollection = useCallback((colorId: string, collectionId: string, member: boolean) => {
-    const next = setMembership(library, colorId, collectionId, member, Date.now())
-    if (!updateLibrary(next)) return false
-    refreshSaved(next)
-    return true
-  }, [library, refreshSaved, updateLibrary])
+  const createNamedCollection = useCallback((name: string) => addCollection(name, PULL_SAVE_ERROR), [addCollection])
 
   const createAndAssignCollection = useCallback((colorId: string, name: string) => {
-    const problem = collectionNameProblem(library, name)
-    if (problem) return problem
-    const made = createCollection(library, { id: newId(), name, now: Date.now() })
-    const next = setMembership(made.library, colorId, made.collection!.id, true, Date.now())
-    if (!updateLibrary(next)) return COLLECTION_SAVE_ERROR
-    refreshSaved(next)
-    return null
-  }, [library, refreshSaved, updateLibrary])
+    const made = addCollection(name, COLLECTION_SAVE_ERROR, colorId)
+    return typeof made === 'string' ? made : null
+  }, [addCollection])
 
-  const handleNote = useCallback((id: string, note: string) => {
-    const next = setNote(library, id, note, Date.now())
-    if (!updateLibrary(next)) return false
-    setSavedColor((current) =>
-      current?.id === id ? next.colors.find((entry) => entry.id === id) ?? current : current,
-    )
-    return true
-  }, [library, updateLibrary])
+  const toggleCollection = useCallback((colorId: string, collectionId: string, member: boolean) =>
+    updateLibrary((current) => setMembership(current, colorId, collectionId, member, Date.now())) !== null,
+  [updateLibrary])
+
+  const handleNote = useCallback((id: string, note: string) =>
+    updateLibrary((current) => setNote(current, id, note, Date.now())) !== null,
+  [updateLibrary])
 
   const handleRemoveColor = useCallback((entry: SavedColor) => {
-    if (updateLibrary(removeColor(library, entry.id)) && savedColor?.id === entry.id) {
-      setSavedColor(null)
-    }
-  }, [library, savedColor?.id, updateLibrary])
+    updateLibrary((current) => removeColor(current, entry.id))
+  }, [updateLibrary])
 
   const handleDeleteCollection = useCallback((collectionId: string) => {
-    const next = deleteCollection(library, collectionId)
-    if (!updateLibrary(next)) return
-    setCollectionFilter(null)
-    refreshSaved(next)
-  }, [library, refreshSaved, updateLibrary])
+    if (updateLibrary((current) => deleteCollection(current, collectionId))) setCollectionFilter(null)
+  }, [updateLibrary])
 
-  const importBackup = useCallback((merged: ColorLibrary) => {
-    if (!updateLibrary(merged)) return false
-    refreshSaved(merged)
+  /** Merges a backup's colors into what is saved now. */
+  const importBackup = useCallback((file: ColorLibrary) => {
+    if (!updateLibrary((current) => mergeLibraries(current, file, newId).library)) return false
     setCollectionFilter(null)
     return true
-  }, [refreshSaved, updateLibrary])
+  }, [updateLibrary])
 
   const findExistingByHex = useCallback((hex: string) => findByHex(library, hex) ?? null, [library])
 
