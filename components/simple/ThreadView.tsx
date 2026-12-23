@@ -76,7 +76,7 @@ export function ThreadCard({ hex, corrected = false, threads, shown, pieceMatch,
       <PieceChoice match={pieceMatch} primary={threads.primary} shown={shown} stale={stale} onChoose={onChoose} />
       <button type="button" className={styles.threadSave} onClick={onSave} disabled={!canSave} aria-live="polite">{saveLabel}</button>
 
-      <p className={styles.threadFit}><ShownFit shown={shown} primary={threads.primary} /></p>
+      <p className={styles.threadFit}><ShownFit shown={shown} primary={threads.primary} second={pieceMatch.second} /></p>
 
       <div className={styles.threadChoices} role="group" aria-label="Also close">
         {choices.map((thread) => (

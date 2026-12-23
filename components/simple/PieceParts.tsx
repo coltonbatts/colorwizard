@@ -13,7 +13,7 @@ import { describeThreadFit } from '@/lib/dmc/threadFit'
 import Beside from './Beside'
 import type { ShownThread } from './ThreadView'
 import type { PieceSaveState } from './usePiece'
-import type { PieceMatchState } from './usePieceMatch'
+import type { PieceMatchState, SecondChoice } from './usePieceMatch'
 import styles from './piece.module.css'
 
 const BRUSH_LABELS: Record<ThreadBrush, string> = { fine: 'Fine', stitch: 'Stitch', patch: 'Patch' }
@@ -140,25 +140,32 @@ export interface SecondAnswerProps {
   thread: ShownThread
   label?: string
   pressed: boolean
+  /** It belongs to the color before this one. Kept focusable, so the keyboard keeps its place. */
+  stale: boolean
   onChoose: () => void
 }
+
+/** Said of a remembered choice in place of any rating. */
+const HER_CHOICE = 'Your choice for this color'
 
 /**
  * The piece's own answer to a click. It gives only the short fit label, because the full sentence is
  * written for the closest thread in the catalog. A remembered choice is hers, so nothing is said about its color.
  */
-export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondAnswerProps) {
+export function SecondAnswer({ kind, thread, label, pressed, stale, onChoose }: SecondAnswerProps) {
   const fit = kind === 'closest' ? describeThreadFit(thread.deltaE00, thread.colorConfidence) : null
   return (
-    <button type="button" className={styles.second} aria-pressed={pressed} onClick={onChoose}>
+    <button type="button" className={styles.second} aria-pressed={pressed} aria-disabled={stale} onClick={() => { if (!stale) onChoose() }}>
       <i style={{ backgroundColor: thread.hex }} aria-hidden="true" />
       <span className={styles.secondKind}>{kind === 'closest' ? 'Closest in this piece' : 'Used nearby'}</span>
       <span className={styles.secondThread}>
-        <span><strong>DMC {thread.number}</strong> {thread.name}{label && ` · ${label}`}</span>
+        <strong>DMC {thread.number}</strong>
+        <span className={styles.secondName}> {thread.name}</span>
+        {label && <span className={styles.secondLabel}> · {label}</span>}
         {fit && thread.colorConfidence === 'approximate' && <small> · approximate color</small>}
       </span>
       <span className={styles.secondFit}>
-        {fit ? <><b>{fit.label}</b> <span className={styles.metric}>{formatCatalogDeltaE00(thread.deltaE00)}</span></> : 'Your choice for this color'}
+        {fit ? <><b>{fit.label}</b> <span className={styles.metric}>{formatCatalogDeltaE00(thread.deltaE00)}</span></> : HER_CHOICE}
       </span>
     </button>
   )
@@ -212,8 +219,12 @@ export function PushRow({ available, pushed, onPush, onReset }: PushRowProps) {
   )
 }
 
-/** How close the shown thread is. The full sentence is written for the closest match, so any other thread gets the short label. */
-export function ShownFit({ shown, primary }: { shown: ShownThread; primary: ShownThread }) {
+/**
+ * How close the shown thread is. The full sentence is written for the closest match, so any other
+ * thread gets the short label, and her own earlier choice is not rated.
+ */
+export function ShownFit({ shown, primary, second }: { shown: ShownThread; primary: ShownThread; second: SecondChoice | null }) {
+  if (second?.kind === 'nearby' && second.thread.number === shown.number) return <b>{HER_CHOICE}</b>
   const fit = describeThreadFit(shown.deltaE00, shown.colorConfidence)
   return shown.number === primary.number
     ? <><b>{fit.label}.</b> {fit.detail}</>
@@ -294,21 +305,20 @@ export interface PieceChoiceProps {
 
 /** The second answer, Push, Beside and "Use in this piece", the same in both Match cards. */
 export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
-  const { closest, recalled, hasSpot, push, beside, onUse, ...use } = match
-  const answer = recalled?.thread ?? closest
-  const second = answer && answer.number !== primary.number ? answer : null
-  const pressed = second?.number === shown.number
+  const { second, hasSpot, push, beside, onUse, ...use } = match
+  const pressed = second?.thread.number === shown.number
   // A phone has room for one: what was added while its thread is shown, otherwise the second answer if there is one.
   const added = use.used === null ? 'none' : use.used === shown.number || !second ? 'shown' : 'other'
   return (
     <div className={styles.choice} data-added={added}>
       {second && (
         <SecondAnswer
-          kind={recalled ? 'nearby' : 'closest'}
-          thread={second}
-          label={recalled?.label}
+          kind={second.kind}
+          thread={second.thread}
+          label={second.kind === 'nearby' ? second.label : undefined}
           pressed={pressed}
-          onChoose={() => onChoose(pressed ? primary : second)}
+          stale={stale}
+          onChoose={() => onChoose(pressed ? primary : second.thread)}
         />
       )}
       <PushRow {...push} />

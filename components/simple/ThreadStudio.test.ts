@@ -9,7 +9,7 @@ import type { PieceMatchState } from './usePieceMatch'
 
 /** An empty piece and a clicked spot. */
 const noPieceMatch: PieceMatchState = {
-  closest: null, recalled: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  second: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
   push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
   beside: { neighbors: [], all: [], fabric: null, onSwap: () => undefined },
@@ -141,9 +141,12 @@ describe('ThreadMatchCard', () => {
     expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Add to tray<\/button>/)
   })
 
-  it('gives a second answer only when it differs from the closest match', () => {
-    expect(renderMatch({ pieceMatch: { ...noPieceMatch, closest: owned } })).toContain('Closest in this piece')
-    expect(renderMatch({ pieceMatch: { ...noPieceMatch, closest: mid } })).not.toContain('Closest in this piece')
+  it('gives the piece’s own answer when there is one, and does not rate her choice once shown', () => {
+    expect(renderMatch()).not.toContain('Closest in this piece')
+    expect(renderMatch({ pieceMatch: { ...noPieceMatch, second: { kind: 'closest', thread: owned } } })).toContain('Closest in this piece')
+    const out = renderMatch({ pieceMatch: { ...noPieceMatch, second: { kind: 'nearby', thread: dark, spotId: 'a' } }, shown: dark })
+    expect(out.match(/Your choice for this color/g)).toHaveLength(2)
+    expect(out).not.toContain('Loose in catalog')
   })
 
   it('gives the closest match its full sentence, and any other thread only its label and ΔE', () => {

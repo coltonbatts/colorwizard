@@ -143,8 +143,12 @@
   color: var(--s-ink-2);
 }
 
-.second:hover {
+.second:not([aria-disabled='true']):hover {
   border-color: var(--s-ink-2);
+}
+
+.second[aria-disabled='true'] {
+  cursor: default;
 }
 
 .second[aria-pressed='true'] {
@@ -704,21 +708,29 @@
     white-space: nowrap;
   }
 
-  /* A long name gives way before the warning about its color does. */
+  /* A long name gives way first, then a long label. The number and the warning about its color never do. */
   .second > .secondThread {
     display: flex;
+    align-items: baseline;
   }
 
-  .secondThread > span {
-    flex: 0 1 auto;
+  .secondThread > * {
+    flex: none;
+    white-space: pre;
+  }
+
+  .secondThread > .secondName,
+  .secondThread > .secondLabel {
+    flex-shrink: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .secondThread > small {
-    flex: none;
-    white-space: pre;
+  .secondThread > .secondName {
+    /* So much more than the label that the label loses no part of a pixel, which would shorten it. */
+    flex-shrink: 1000000;
+    min-width: 3ch;
   }
 
   /* What was just added takes the answer's place, so Undo is in view too. */

@@ -2,27 +2,30 @@
 
 /** What both Match cards share: trying another thread, pushing from it, the piece's own answer, and recording a choice. */
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { hexToRgb } from '@/lib/color/conversions'
 import { FABRIC_TARGET } from '@/lib/dmc/piece/correction'
 import { besideThreads, closestInPiece, recallChoice, swapNeighbor } from '@/lib/dmc/piece/nearby'
 import { PUSH_DIRECTIONS, pushThread } from '@/lib/dmc/piece/push'
-import { hasChoice, pieceLabels } from '@/lib/dmc/piece/piece'
+import { hasChoice, pieceLabels, type Piece } from '@/lib/dmc/piece/piece'
 import { rankDmcThreadsByDeltaE } from '@/lib/dmc/match'
 import type { DMCThread } from '@/lib/dmc/types'
 import type { BesideProps } from './Beside'
 import type { PieceMatchBindings, PushRowProps } from './PieceParts'
 import type { ShownThread } from './ThreadView'
 
+/** The piece's own answer to a click: her earlier choice near here, or the closest thread already in the piece. */
+export type SecondChoice =
+  | { kind: 'closest'; thread: ShownThread }
+  | { kind: 'nearby'; thread: ShownThread; label?: string; spotId: string }
+
 /** What a card shows of the piece. The label and the last choice belong to one sample. */
 export interface PieceMatchState {
-  /** The closest thread already in the piece. */
-  closest: ShownThread | null
-  /** What she chose for a color like this one near this spot. It takes the place of `closest`. */
-  recalled: { thread: ShownThread; label?: string } | null
+  /** Null when the piece has nothing to add to the closest match. */
+  second: SecondChoice | null
   /** A typed or saved color has no spot, so it can't be recorded. */
   hasSpot: boolean
-  /** The number just recorded for this sample, while it is still in the piece. */
+  /** The number just recorded for the sample on the card, while it is still in the piece. */
   used: string | null
   label: string
   labels: string[]
@@ -64,19 +67,53 @@ export function chosenFor(chosen: ChosenThread | null, sample: object | null, he
 
 /**
  * Her earlier choice for the clicked color near the clicked spot. None until the match for this color
- * arrives, so the thread beside it and the choice are always answers to the same click.
+ * arrives; until then `heldFor` keeps what was there.
  */
 export function recalledFor(
   { piece, spot, size, correct }: Pick<PieceMatchBindings, 'piece' | 'spot' | 'size' | 'correct'>,
   hex: string | null,
   latestHex: string | null,
   catalog: readonly DMCThread[] | null,
-): PieceMatchState['recalled'] {
+): SecondChoice | null {
   const rgb = hex !== null && hex === latestHex ? hexToRgb(hex) : null
   const choice = rgb && piece && spot && size ? recallChoice(piece, rgb, spot, size, correct) : null
   const thread = choice && catalog?.find(({ number }) => number === choice.thread.number)
   // How far the thread is from this color, for when she shows it.
-  return rgb && thread ? { thread: rankDmcThreadsByDeltaE(rgb, [thread])[0], label: choice.spot.label } : null
+  return rgb && thread 
+    ? { kind: 'nearby', thread: rankDmcThreadsByDeltaE(rgb, [thread])[0], label: choice.spot.label, spotId: choice.spot.id }
+    : null
+}
+
+/** Nothing when it is the closest match too: that is one answer, not a reason to offer some other thread. */
+export function secondAnswer(recalled: SecondChoice | null, closest: ShownThread | null, primary: ShownThread | null): SecondChoice | null {
+  const second = recalled ?? (closest && { kind: 'closest' as const, thread: closest })
+  return second && second.thread.number !== primary?.number ? second : null
+}
+
+/** What the card showed for the last sample whose match arrived. */
+export interface AnsweredSample {
+  pictureKey: string
+  hex: string
+  spot: PieceMatchBindings['spot']
+  second: SecondChoice | null
+  shown: ShownThread
+  used: string | null
+}
+
+/**
+ * What to keep on screen, dimmed, until the match for a new sample arrives, so the card changes once.
+ * Whatever has left the piece since goes at once, and nothing is kept for another picture.
+ */
+export function heldFor(last: AnsweredSample | null, piece: Piece | null): Pick<AnsweredSample, 'second' | 'shown' | 'used'> | null {
+  if (!last || last.pictureKey !== piece?.pictureKey) return null
+  const { second, shown, spot, used } = last
+  const stillThere = second && piece.threads.some((thread) => thread.number === second.thread.number
+    && (second.kind === 'closest' || thread.spots.some(({ id }) => id === second.spotId)))
+  return {
+    second: stillThere ? second : null,
+    shown,
+    used: used !== null && spot && hasChoice(piece, used, spot) ? used : null,
+  }
 }
 
 export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }: PieceMatchInput) {
@@ -94,10 +131,15 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
   }, [catalog, latestHex, piece])
   const labels = useMemo(() => (piece ? pieceLabels(piece) : []), [piece])
 
-  const current = chosenFor(chosen, sample, hex)
-  const shown = hex ? current?.thread ?? saved ?? primary : null
   // Until the match for this color arrives, the threads on screen belong to the one before.
   const ready = !!hex && latestHex === hex
+  const answeredRef = useRef<AnsweredSample | null>(null)
+  const held = ready ? null : heldFor(answeredRef.current, piece)
+  const current = chosenFor(chosen, sample, hex)
+  // A drag can bring matches for colors on the way, and those replace the thread held.
+  const heldThread = answeredRef.current?.hex === latestHex ? held?.shown : null
+  const shown = hex ? current?.thread ?? saved ?? heldThread ?? primary : null
+  const second = ready ? secondAnswer(recalledFor(match, hex, latestHex, catalog), closest, primary) : held?.second ?? null
   const choose = (thread: ShownThread, pushed = false) => {
     if (ready) setChosen({ sample, hex, thread, pushed })
   }
@@ -118,11 +160,16 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
     : []
 
   const usedNumber = spot && used?.spot === spot && piece && hasChoice(piece, used.number, spot) ? used.number : null
+  const usedOnCard = ready ? usedNumber : held?.used ?? null
+
+  useEffect(() => {
+    if (ready && piece && shown) answeredRef.current = { pictureKey: piece.pictureKey, hex, spot, second, shown, used: usedNumber }
+  })
+
   const state: PieceMatchState = {
-    closest,
-    recalled: recalledFor(match, hex, latestHex, catalog),
+    second,
     hasSpot: spot !== null,
-    used: usedNumber,
+    used: usedOnCard,
     label: spot && typed?.spot === spot ? typed.text : '',
     labels,
     canUndo: usedNumber !== null && match.canUndo(usedNumber),

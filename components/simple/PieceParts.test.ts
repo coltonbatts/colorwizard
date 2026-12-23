@@ -13,7 +13,7 @@ const shownThread = (number: string, deltaE00: number): ShownThread => ({
 
 /** An empty piece and a clicked spot. */
 const noPieceMatch: PieceMatchState = {
-  closest: null, recalled: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  second: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
   push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
   beside: { neighbors: [], all: [], fabric: null, onSwap: () => undefined },
@@ -86,7 +86,7 @@ describe('PieceNotice', () => {
 
 describe('SecondAnswer', () => {
   const render = (props: Partial<Parameters<typeof SecondAnswer>[0]> = {}) => renderToStaticMarkup(createElement(SecondAnswer, {
-    kind: 'closest', thread: shownThread('304', 3.2), pressed: false, onChoose: () => {}, ...props,
+    kind: 'closest', thread: shownThread('304', 3.2), pressed: false, stale: false, onChoose: () => {}, ...props,
   }))
 
   it('says how close the closest thread in the piece is', () => {
@@ -149,43 +149,31 @@ describe('UseInPiece', () => {
 
 describe('PieceChoice', () => {
   const primary = shownThread('720', 1)
-  const render = (closest: string | null, shown = primary) => renderToStaticMarkup(createElement(PieceChoice, {
-    match: { ...noPieceMatch, closest: closest ? shownThread(closest, 4) : null }, primary, shown, stale: false, onChoose: () => {},
+  const closest = { kind: 'closest' as const, thread: shownThread('304', 4) }
+  const render = (match: Partial<PieceMatchState>, shown = primary, stale = false) => renderToStaticMarkup(createElement(PieceChoice, {
+    match: { ...noPieceMatch, ...match }, primary, shown, stale, onChoose: () => {},
   }))
 
-  it('gives a second answer only when it differs from the first', () => {
-    expect(render(null)).not.toContain('Closest in this piece')
-    expect(render('720')).not.toContain('Closest in this piece')
-    expect(render('304')).toContain('Closest in this piece')
-  })
-
   it('marks the second answer once it is the thread shown', () => {
-    expect(render('304')).toContain('aria-pressed="false"')
-    expect(render('304', shownThread('304', 4))).toContain('aria-pressed="true"')
+    expect(render({ second: closest })).toContain('aria-pressed="false"')
+    expect(render({ second: closest }, shownThread('304', 4))).toContain('aria-pressed="true"')
   })
 
-  it('offers no other thread when what she used nearby is the closest match', () => {
-    const html = renderToStaticMarkup(createElement(PieceChoice, {
-      match: { ...noPieceMatch, closest: shownThread('304', 4), recalled: { thread: primary } }, primary, shown: primary, stale: false, onChoose: () => {},
-    }))
-    expect(html).not.toMatch(/Used nearby|Closest in this piece/)
+  it('holds the second answer off while a match loads, without dropping the keyboard’s place', () => {
+    const row = (stale: boolean) => render({ second: closest }, primary, stale).match(/<button[^>]*aria-pressed[^>]*>/)![0]
+    expect(row(false)).toContain('aria-disabled="false"')
+    expect(row(true)).toContain('aria-disabled="true"')
+    expect(row(true)).not.toContain('disabled=""')
   })
 
   it('says whether what was just added is the thread shown, so a phone can bring the second answer back', () => {
-    const added = (used: string | null) => renderToStaticMarkup(createElement(PieceChoice, {
-      match: { ...noPieceMatch, closest: shownThread('304', 4), used }, primary, shown: primary, stale: false, onChoose: () => {},
-    }))
-    expect(added(null)).toContain('data-added="none"')
-    expect(added('720')).toContain('data-added="shown"')
-    expect(added('304')).toContain('data-added="other"')
+    expect(render({ second: closest })).toContain('data-added="none"')
+    expect(render({ second: closest, used: '720' })).toContain('data-added="shown"')
+    expect(render({ second: closest, used: '304' })).toContain('data-added="other"')
   })
 
   it('keeps what was just added in view when there is no second answer to take its place', () => {
-    const html = renderToStaticMarkup(createElement(PieceChoice, {
-      match: { ...noPieceMatch, closest: primary, used: '720' }, primary, shown: shownThread('721', 2), stale: false, onChoose: () => {},
-    }))
-    expect(html).not.toContain('Closest in this piece')
-    expect(html).toContain('data-added="shown"')
+    expect(render({ used: '720' }, shownThread('721', 2))).toContain('data-added="shown"')
   })
 })
 

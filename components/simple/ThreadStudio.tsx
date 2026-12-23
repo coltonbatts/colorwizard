@@ -218,7 +218,7 @@ export function ThreadMatchCard({
 
           {/* Below Push, because its length changes with each thread and would move the buttons. */}
           <p className={styles.heroFit}>
-            <ShownFit shown={shown} primary={threads.primary} />
+            <ShownFit shown={shown} primary={threads.primary} second={pieceMatch.second} />
           </p>
 
           <div className={styles.heroActions}>
