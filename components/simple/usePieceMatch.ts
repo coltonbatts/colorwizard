@@ -28,7 +28,7 @@ export interface PieceMatchState {
   canUndo: boolean
   push: PushRowProps
   /** The threads around this spot, to see the shown one against. */
-  beside: Omit<BesideProps, 'shown'>
+  beside: Omit<BesideProps, 'shown' | 'stale'>
   onLabel: (label: string) => void
   onUse: (thread: ShownThread, label: string) => void
   onUndo: () => void

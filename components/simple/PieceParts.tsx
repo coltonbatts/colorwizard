@@ -305,7 +305,7 @@ export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceCho
         <SecondAnswer kind="closest" thread={second} pressed={pressed} onChoose={() => onChoose(pressed ? primary : second)} />
       )}
       <PushRow {...push} />
-      <Beside shown={shown} {...beside} />
+      <Beside shown={shown} stale={stale} {...beside} />
       <UseInPiece {...use} disabled={stale || !hasSpot} onUse={(label) => onUse(shown, label)} />
     </div>
   )

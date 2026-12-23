@@ -17,21 +17,25 @@ export interface BesideProps {
   all: readonly PieceThread[]
   /** The color of bare fabric, or null while it isn't known. */
   fabric: string | null
+  /** A new match is loading, so the neighbors may be about to change. */
+  stale: boolean
   /** Puts one thread in another's place, by number. */
   onSwap: (from: string, to: string) => void
 }
 
-export default function Beside({ shown, neighbors, all, fabric, onSwap }: BesideProps) {
+export default function Beside({ shown, neighbors, all, fabric, stale, onSwap }: BesideProps) {
   const [open, setOpen] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const swatchRef = useRef<HTMLButtonElement | null>(null)
+  const panelRef = useRef<HTMLElement | null>(null)
   const menuId = useId()
 
   const inView = new Set([shown.number, ...neighbors.map((thread) => thread.number)])
   const others = threadsByValue({ threads: all.filter((thread) => !inView.has(thread.number)) })
   const swapping = others.length > 0 ? neighbors.find((thread) => thread.number === open) : undefined
   const isOpen = swapping !== undefined
+  const canSwap = !stale && others.length > 0
 
   const close = () => {
     setOpen(null)
@@ -41,7 +45,8 @@ export default function Beside({ shown, neighbors, all, fabric, onSwap }: Beside
   useEffect(() => {
     if (!isOpen) return
     menuRef.current?.querySelector('button')?.focus({ preventScroll: true })
-    menuRef.current?.scrollIntoView({ block: 'nearest' })
+    // The colors with it, since they are what a swap is judged by.
+    rootRef.current?.scrollIntoView({ block: 'nearest' })
     // On the click, not the press: closing moves what is below, which could slide out from under the press.
     const onClick = (event: MouseEvent) => {
       const button = (event.target as Element).closest('button')
@@ -50,15 +55,35 @@ export default function Beside({ shown, neighbors, all, fabric, onSwap }: Beside
       const swatch = swatchRef.current
       if (swatch && document.activeElement?.contains(swatch)) swatch.focus({ preventScroll: true })
     }
-    // Aiming on the picture is a press with no click.
-    const onPress = (event: PointerEvent) => { if (event.target instanceof HTMLCanvasElement) setOpen(null) }
     document.addEventListener('click', onClick)
-    document.addEventListener('pointerdown', onPress)
-    return () => {
-      document.removeEventListener('click', onClick)
-      document.removeEventListener('pointerdown', onPress)
-    }
+    return () => document.removeEventListener('click', onClick)
   }, [isOpen, open])
+
+  // A press on the picture starts a sample, which may take this swatch away, so the keyboard goes to the panel around it.
+  useEffect(() => {
+    if (!isOpen) return
+    const leave = () => {
+      panelRef.current = rootRef.current?.closest<HTMLElement>('[tabindex="-1"]') ?? null
+      panelRef.current?.focus({ preventScroll: true })
+      setOpen(null)
+    }
+    if (stale) {
+      leave()
+      return
+    }
+    const onPress = (event: PointerEvent) => { if (event.target instanceof HTMLCanvasElement) leave() }
+    document.addEventListener('pointerdown', onPress)
+    return () => document.removeEventListener('pointerdown', onPress)
+  }, [isOpen, stale])
+
+  // The picture can't hold the keyboard, so the same press would drop it. Sampling uses pointer events, not this one.
+  useEffect(() => {
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.target instanceof HTMLCanvasElement && panelRef.current && document.activeElement === panelRef.current) event.preventDefault()
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    return () => document.removeEventListener('mousedown', onMouseDown)
+  }, [])
 
   if (neighbors.length === 0 && !fabric) return null
 
@@ -76,8 +101,8 @@ export default function Beside({ shown, neighbors, all, fabric, onSwap }: Beside
     }
     const items = Array.from(event.currentTarget.querySelectorAll('button'))
     const at = items.indexOf(document.activeElement as HTMLButtonElement)
-    const next = event.key === 'ArrowDown' ? (at + 1) % items.length
-      : event.key === 'ArrowUp' ? (at - 1 + items.length) % items.length
+    const next = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? (at + 1) % items.length
+      : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? (at - 1 + items.length) % items.length
         : event.key === 'Home' ? 0
           : event.key === 'End' ? items.length - 1
             : null
@@ -101,8 +126,9 @@ export default function Beside({ shown, neighbors, all, fabric, onSwap }: Beside
             aria-haspopup="menu"
             aria-expanded={thread === swapping}
             aria-controls={thread === swapping ? menuId : undefined}
-            disabled={others.length === 0}
+            aria-disabled={!canSwap}
             onClick={(event) => {
+              if (!canSwap) return
               swatchRef.current = event.currentTarget
               setOpen(thread === swapping ? null : thread.number)
             }}

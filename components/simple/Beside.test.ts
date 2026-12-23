@@ -10,7 +10,7 @@ const black = thread('310', '#161413')
 const teal = thread('3810', '#4B8A92')
 
 const render = (props: Partial<BesideProps> = {}) => renderToStaticMarkup(createElement(Beside, {
-  shown: { number: '720', hex: '#C2461B' }, neighbors: [red, black], all: [red, black, teal], fabric: null, onSwap: () => {}, ...props,
+  shown: { number: '720', hex: '#C2461B' }, neighbors: [red, black], all: [red, black, teal], fabric: null, stale: false, onSwap: () => {}, ...props,
 }))
 const colors = (html: string) => [...html.matchAll(/background-color:(#\w+)/g)].map((match) => match[1])
 const text = (html: string) => html.replace(/<[^>]*>/g, ' ')
@@ -36,9 +36,15 @@ describe('Beside', () => {
   })
 
   it('offers a swap only while the piece has a thread that isn’t shown', () => {
-    expect(render()).not.toContain('disabled')
+    expect(render()).not.toContain('aria-disabled="true"')
     expect(render()).toContain('aria-haspopup="menu"')
-    expect(render({ all: [red, black] }).match(/disabled=""/g)).toHaveLength(2)
-    expect(render({ shown: teal }).match(/disabled=""/g)).toHaveLength(2)
+    expect(render({ all: [red, black] }).match(/aria-disabled="true"/g)).toHaveLength(2)
+    expect(render({ shown: teal }).match(/aria-disabled="true"/g)).toHaveLength(2)
+  })
+
+  it('holds swaps while a new match loads, without dropping the keyboard’s place', () => {
+    const html = render({ stale: true })
+    expect(html.match(/aria-disabled="true"/g)).toHaveLength(2)
+    expect(html).not.toContain('disabled=""')
   })
 })
