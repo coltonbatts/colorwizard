@@ -105,7 +105,7 @@ describe('separations', () => {
   it('refuses settings it cannot honor', () => {
     const p = picture(4, 4, () => gray(9))
     const ink = { hex: '#111111', name: '' }
-    for (const bad of [{ inkCount: 0 }, { paper: 'blue' }, { locked: [ink, ink] }, { inkCount: 1, locked: [ink, { hex: '#222222', name: '' }] }, { shelf: [] }]) {
+    for (const bad of [{ inkCount: 0 }, { paper: 'blue' }, { locked: [ink, ink] }, { inkCount: 1, locked: [ink, { hex: '#222222', name: '' }] }, { shelf: [] }, { shelf: [{ hex: 'not-hex', name: 'Bad' }] }]) {
       expect(() => buildEdition(p, { ...plain, ...bad })).toThrow(RangeError)
     }
   })

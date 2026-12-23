@@ -47,14 +47,24 @@ export function App() {
   const { dropping, pick } = useIntake((files) => void open(files[0], files[0].name))
 
   // Only settings that change the shapes start a new build.
-  const input = useMemo(() => (picture ? { picture, side, settings } : null), [picture, side, settings])
+  const shapeSettings = useMemo(
+    () => settings,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings.layers, settings.method, settings.top, settings.smoothing, settings.curves, settings.simplifyMm, settings.minAreaMm2, settings.widthMm, settings.heightMm],
+  )
+  const input = useMemo(() => (picture ? { picture, side, settings: shapeSettings } : null), [picture, side, shapeSettings])
   const build = useLatestTask(async (i: NonNullable<typeof input>) => (await builder.on(i.picture)).build(i.side, i.settings), input, picture)
   const model = build.done?.output ?? null
   const fresh = !build.busy && build.done?.input === input
 
   // Checking is slower than building, so a newer setting stops it instead of waiting for it.
-  const checkInput = fresh ? input : null
-  const [checks, setChecks] = useState<{ input: typeof input; findings: Awaited<ReturnType<StrataApi['inspect']>> } | null>(null)
+  const inspectSettings = useMemo(
+    () => settings,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shapeSettings, settings.minFeatureMm, settings.guides],
+  )
+  const checkInput = useMemo(() => (fresh && picture ? { picture, side, settings: inspectSettings } : null), [fresh, picture, side, inspectSettings])
+  const [checks, setChecks] = useState<{ input: typeof checkInput; findings: Awaited<ReturnType<StrataApi['inspect']>> } | null>(null)
   useEffect(() => { setChecks(null) }, [picture])
   useEffect(() => {
     if (!checkInput) return
@@ -76,7 +86,7 @@ export function App() {
       if (working) inspector.restart()
     }
   }, [checkInput, setFailure])
-  const findings = checks && checks.input === input ? checks.findings : null
+  const findings = checks && checks.input === checkInput ? checks.findings : null
 
   const paths = useMemo(() => (model ? makePaths(model) : null), [model])
   const original = useMemo(() => (picture ? toCanvas(picture.buffer) : null), [picture])

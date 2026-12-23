@@ -85,6 +85,7 @@ export function checkEdition(s: EditionSettings): string | null {
   }
   if (s.locked.length > s.inkCount) return `${s.locked.length} inks are locked, so the count cannot be ${s.inkCount}.`
   if (s.shelf && s.shelf.length === 0) return 'Your ink list is empty.'
+  if (s.shelf) for (const ink of s.shelf) if (!parseHex(ink.hex)) return `“${ink.hex}” is not a hex color.`
   for (const v of [s.widthMm, s.heightMm]) if (!(v > 0 && v <= 5000)) return 'Width and height must be more than 0 and at most 5000 mm.'
   return null
 }

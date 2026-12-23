@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { fitWithin } from '../../../lib/creative-engine/raster'
-import { formatLength } from '../../../lib/creative-engine/physical'
+import { formatLength, fromMm } from '../../../lib/creative-engine/physical'
 import { parseColorList } from '../../shared/colorList'
 import { ColorInput } from '../../shared/ColorInput'
 import { useIntake, useLatestTask, useShortcuts } from '../../shared/hooks'
@@ -45,7 +45,15 @@ export function App() {
   const { dropping, pick } = useIntake((files) => void open(files[0], files[0].name))
 
   const shelf = useMemo(() => parseColorList(shelfText), [shelfText])
-  const input = useMemo(() => (picture ? { picture, side, settings: { ...settings, shelf: useShelf && shelf.colors.length ? shelf.colors : null } } : null), [picture, side, settings, useShelf, shelf])
+  const activeShelf = useMemo(() => (useShelf && shelf.colors.length ? shelf.colors : null), [useShelf, shelf])
+  // Only settings that affect the ink fit or plate shapes trigger a worker rebuild.
+  const shapeSettings = useMemo<EditionSettings>(
+    () => ({ ...settings, shelf: activeShelf }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings.inkCount, settings.locked, settings.paper, settings.paperShows, settings.dropBackground, settings.detail, settings.simplifyMm, settings.minAreaMm2, settings.widthMm, settings.heightMm, activeShelf],
+  )
+  const fullSettings = useMemo<EditionSettings>(() => ({ ...settings, shelf: activeShelf }), [settings, activeShelf])
+  const input = useMemo(() => (picture ? { picture, side, settings: shapeSettings } : null), [picture, side, shapeSettings])
   const build = useLatestTask(async (i: NonNullable<typeof input>) => (await worker.on(i.picture)).build(i.side, i.settings), input, picture)
   const model = build.done?.output ?? null
   const paths = useMemo(() => model?.plates.map((p) => new Path2D(p.path)) ?? [], [model])
@@ -67,7 +75,9 @@ export function App() {
     return next
   })
 
-  const makeFiles = async () => (await worker.on(picture!)).files(side, input!.settings, { pictureName: stem(picture!.name), fileWidth: picture!.fileWidth, fileHeight: picture!.fileHeight }, dpi)
+  const fileInfo = () => ({ pictureName: stem(picture!.name), fileWidth: picture!.fileWidth, fileHeight: picture!.fileHeight })
+  const makeFiles = async () => (await worker.on(picture!)).files(side, fullSettings, fileInfo(), dpi)
+  const makeVectorFiles = async () => (await worker.on(picture!)).vectorFiles(side, fullSettings, fileInfo())
   const saveAll = () => run('Writing plates', async () => {
     const base = `${slug(picture!.name)}-edition`
     const files = await makeFiles()
@@ -75,11 +85,11 @@ export function App() {
   })
   const savePlate = () => run('Writing plate', async () => {
     const name = plateFile(plate!, 'svg')
-    const body = (await makeFiles())[name]
+    const body = (await makeVectorFiles())[name]
     if (!body) throw new Error('The inks changed while saving. Try again.')
     await saveFile(`${slug(picture!.name)}-${name}`, body)
   })
-  const printInks = () => run('Preparing page', async () => printHtml((await makeFiles())['ink-reference.html'] as string))
+  const printInks = () => run('Preparing page', async () => printHtml((await makeVectorFiles())['ink-reference.html']))
 
   useShortcuts({
     ...viewportKeys(viewport), 'mod+o': pick, 'mod+s': () => { if (model) void saveAll() },
@@ -127,7 +137,7 @@ export function App() {
       opening={opening} dropping={dropping} failure={failure ?? build.error} onDismiss={() => setFailure(null)} viewport={viewport}
       status={opening ? `Opening ${opening}` : exporting ?? (build.busy ? 'Updating' : picture ? 'Up to date' : 'Ready')} busy={!!opening || !!exporting || build.busy}
       actions={<>
-        <button className="btn line" onClick={printInks} disabled={!model || !!exporting || tooBig}>Print ink sheet</button>
+        <button className="btn line" onClick={printInks} disabled={!model || !!exporting}>Print ink sheet</button>
         <button className="btn solid" onClick={saveAll} disabled={!model || !!exporting || tooBig} title="Save every plate as SVG and PNG, the composite and the notes (Cmd S)">Save all files</button>
       </>}
       facts={<>{picture && <span>{Math.round(zoom * 100)}%</span>}{build.done && <span>Built in {Math.round(build.done.ms)} ms</span>}</>}
@@ -182,14 +192,14 @@ export function App() {
           <Select label="Traced at" value={side} onChange={setSide} options={traceOptions(longSide)} title="Longest side the shapes are traced from. Screen and files always use the same one." />
           {picture && <Key rows={[['File', `${picture.fileWidth} x ${picture.fileHeight} px`], ['Traced from', `${shape.width} x ${shape.height} px`], ['PNG size', `${pngSize[0]} x ${pngSize[1]} px`], ['One traced pixel', formatLength(place.scaleX, 'mm')]]} />}
           {tooBig && <p className="alert">PNG plates this large cannot be drawn. Lower the dpi or the size.</p>}
-          {plate && <button className="btn line wide" style={{ marginTop: 8 }} onClick={savePlate} disabled={!!exporting || tooBig}>Save plate {plate.number} as SVG</button>}
+          {plate && <button className="btn line wide" style={{ marginTop: 8 }} onClick={savePlate} disabled={!!exporting}>Save plate {plate.number} as SVG</button>}
           <p>{CAVEAT}</p>
         </Section>
       </>}
     >
       <Viewport ref={viewport} width={shape.width} height={shape.height} draw={draw} fitKey={`${picture?.id}:${side}`} onView={(v) => setZoom(v.scale)}
         label={picture ? `${VIEWS.find((v) => v.value === view)!.label} view of ${picture.name}` : 'No picture open'}
-        ruler={picture ? { perUnit: settings.unit === 'mm' ? place.scaleX : place.scaleX / 25.4, perUnitY: settings.unit === 'mm' ? place.scaleY : place.scaleY / 25.4, unit: settings.unit } : undefined} />
+        ruler={picture ? { perUnit: fromMm(place.scaleX, settings.unit), perUnitY: fromMm(place.scaleY, settings.unit), unit: settings.unit } : undefined} />
     </Shell>
   )
 }

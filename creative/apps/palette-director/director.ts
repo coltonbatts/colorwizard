@@ -72,6 +72,7 @@ export function checkDirector(s: DirectorSettings): string | null {
   if (s.locked.length > s.size) return `${s.locked.length} colors are locked, so the palette cannot be smaller.`
   if (s.locked.some((c) => !parseHex(c.hex))) return 'A locked color is not a hex color.'
   if (s.shelf && s.shelf.length === 0) return 'Your color list is empty.'
+  if (s.shelf?.some((c) => !parseHex(c.hex))) return 'A color in your list is not a hex color.'
   return null
 }
 

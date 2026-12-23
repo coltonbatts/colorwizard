@@ -38,6 +38,7 @@ describe('the palette', () => {
     const shelf = [{ hex: '#c01818', name: 'Brick' }, { hex: '#2040c0', name: 'Navy' }, { hex: '#ffffff', name: 'White' }]
     const report = analyzeSet(pictures, set({ size: 3, shelf, locked: [{ hex: '#123123', name: 'House green' }] }))
     expect(report.palette.map((c) => [c.name, c.locked])).toEqual([['House green', true], ['Navy', false], ['Brick', false]])
+    expect(() => analyzeSet(pictures, set({ shelf: [{ hex: 'not-hex', name: 'Bad' }] }))).toThrow(RangeError)
   })
   it('is perfect when there is room for every color, and says what sharing costs when there is not', () => {
     const full = analyzeSet(pictures, set({ size: 3 }))

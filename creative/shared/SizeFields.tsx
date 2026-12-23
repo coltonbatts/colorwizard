@@ -43,4 +43,7 @@ export function SizeFields({ settings: s, ratio, pageName, onChange, children }:
 
 export const TRACE_SIDES = [512, 1024, 2048, 3072]
 /** Working resolutions up to the picture's own size. */
-export const traceOptions = (longSide: number) => TRACE_SIDES.map((s) => ({ value: s, label: longSide && longSide <= s ? `${longSide} px (all of it)` : `${s} px`, disabled: longSide > 0 && TRACE_SIDES.some((t) => t < s && t >= longSide) }))
+export const traceOptions = (longSide: number) => TRACE_SIDES.map((s) => {
+  const redundant = longSide > 0 && TRACE_SIDES.some((t) => t < s && t >= longSide)
+  return { value: s, label: !redundant && longSide && longSide <= s ? `${longSide} px (all of it)` : `${s} px`, disabled: redundant }
+})

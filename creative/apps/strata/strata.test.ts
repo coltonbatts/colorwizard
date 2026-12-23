@@ -111,7 +111,7 @@ describe('sheets', () => {
 
   it('refuses sizes that make no sense', () => {
     const p = picture(4, 4, () => gray(0))
-    for (const bad of [{ layers: 1 }, { widthMm: 0 }, { thicknessMm: Number.NaN }]) expect(() => buildStrata(p, { ...DEFAULTS, ...bad })).toThrow(RangeError)
+    for (const bad of [{ layers: 1 }, { widthMm: 0 }, { thicknessMm: Number.NaN }, { minFeatureMm: 0 }, { spacingMm: -1 }, { marginMm: -5 }, { smoothing: Number.NaN }]) expect(() => buildStrata(p, { ...DEFAULTS, ...bad })).toThrow(RangeError)
   })
 })
 

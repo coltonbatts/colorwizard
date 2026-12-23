@@ -98,8 +98,11 @@ export const pxToMm = (settings: StrataSettings, width: number, height: number) 
 
 export function checkSettings(s: StrataSettings): string | null {
   if (!(s.layers >= MIN_LAYERS && s.layers <= MAX_LAYERS)) return `Layers must be ${MIN_LAYERS} to ${MAX_LAYERS}.`
-  for (const [name, v] of [['Width', s.widthMm], ['Height', s.heightMm], ['Material thickness', s.thicknessMm]] as const) {
+  for (const [name, v] of [['Width', s.widthMm], ['Height', s.heightMm], ['Material thickness', s.thicknessMm], ['Narrowest cut', s.minFeatureMm]] as const) {
     if (!(v > 0 && v <= 5000)) return `${name} must be more than 0 and at most 5000 mm.`
+  }
+  for (const [name, v, max] of [['Gap between sheets', s.spacingMm, 5000], ['Margin', s.marginMm, 500], ['Merge under', s.minAreaMm2, 1e6], ['Simplify', s.simplifyMm, 100], ['Smoothing', s.smoothing, 200]] as const) {
+    if (!(v >= 0 && v <= max)) return `${name} must be between 0 and ${max}.`
   }
   return null
 }

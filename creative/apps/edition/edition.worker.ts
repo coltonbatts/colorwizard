@@ -26,6 +26,11 @@ const api = {
   build(side: number, settings: EditionSettings): EditionModel {
     return buildEdition(picture(side), settings).model
   },
+  /** SVG plates, composite, notes, and printable ink sheet — without rasterizing PNGs. */
+  vectorFiles(side: number, settings: EditionSettings, info: { pictureName: string; fileWidth: number; fileHeight: number }): Record<string, string> {
+    const built = buildEdition(picture(side), settings)
+    return editionFiles(built.model, built.geometry, settings, info)
+  },
   /** SVG plates, composite, notes, and hard-edged PNG plates at the given dots per inch. */
   async files(side: number, settings: EditionSettings, info: { pictureName: string; fileWidth: number; fileHeight: number }, dpi: number): Promise<Record<string, string | Uint8Array>> {
     const built = buildEdition(picture(side), settings)
