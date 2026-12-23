@@ -1,13 +1,15 @@
 'use client'
 
-/** What both Match cards share: trying another thread, the piece's own answer, and recording a choice. */
+/** What both Match cards share: trying another thread, pushing from it, the piece's own answer, and recording a choice. */
 
 import { useMemo, useState } from 'react'
 import { hexToRgb } from '@/lib/color/conversions'
 import { closestInPiece } from '@/lib/dmc/piece/nearby'
+import { PUSH_DIRECTIONS, pushThread } from '@/lib/dmc/piece/push'
 import { hasChoice, pieceLabels } from '@/lib/dmc/piece/piece'
+import { rankDmcThreadsByDeltaE } from '@/lib/dmc/match'
 import type { DMCThread } from '@/lib/dmc/types'
-import type { PieceMatchBindings } from './PieceParts'
+import type { PieceMatchBindings, PushRowProps } from './PieceParts'
 import type { ShownThread } from './ThreadView'
 
 /** What a card shows of the piece. The label and the last choice belong to one sample. */
@@ -22,6 +24,7 @@ export interface PieceMatchState {
   labels: string[]
   /** Undo would take back `used`, and nothing else. */
   canUndo: boolean
+  push: PushRowProps
   onLabel: (label: string) => void
   onUse: (thread: ShownThread, label: string) => void
   onUndo: () => void
@@ -34,12 +37,16 @@ export interface PieceMatchInput {
   /** The color the match on screen belongs to, which is an earlier one while the next arrives. */
   latestHex: string | null
   catalog: readonly DMCThread[] | null
+  /** The closest match in the catalog. */
+  primary: ShownThread | null
+  /** The thread of the saved color being viewed, shown first. */
+  saved?: ShownThread
 }
 
-export function usePieceMatch({ match, hex, latestHex, catalog }: PieceMatchInput) {
+export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }: PieceMatchInput) {
   const { piece, spot } = match
   // Each is kept with the sample it was made for, so the next sample starts clean.
-  const [chosen, setChosen] = useState<{ hex: string; spot: PieceMatchBindings['spot']; thread: ShownThread } | null>(null)
+  const [chosen, setChosen] = useState<{ hex: string; spot: PieceMatchBindings['spot']; thread: ShownThread; pushed: boolean } | null>(null)
   const [typed, setTyped] = useState<{ spot: PieceMatchBindings['spot']; text: string } | null>(null)
   const [used, setUsed] = useState<{ spot: PieceMatchBindings['spot']; number: string } | null>(null)
 
@@ -50,6 +57,25 @@ export function usePieceMatch({ match, hex, latestHex, catalog }: PieceMatchInpu
   }, [catalog, latestHex, piece])
   const labels = useMemo(() => (piece ? pieceLabels(piece) : []), [piece])
 
+  /** The thread being tried instead of the closest match, for this sample only. */
+  const current = chosen && chosen.hex === hex && chosen.spot === spot ? chosen : null
+  const shown = hex ? current?.thread ?? saved ?? primary : null
+  // Until the match for this color arrives, the threads on screen belong to the one before.
+  const ready = !!hex && latestHex === hex
+  const choose = (thread: ShownThread, pushed = false) => {
+    if (ready) setChosen({ hex, spot, thread, pushed })
+  }
+
+  const shownNumber = shown?.number
+  // Six passes over the catalog, so once for each thread shown.
+  const nextThreads = useMemo(() => {
+    const from = catalog?.find((thread) => thread.number === shownNumber)
+    return new Map(PUSH_DIRECTIONS.flatMap((direction) => {
+      const next = from && catalog ? pushThread(from, direction, catalog) : null
+      return next ? [[direction, next] as const] : []
+    }))
+  }, [catalog, shownNumber])
+
   const usedNumber = spot && used?.spot === spot && piece && hasChoice(piece, used.number, spot) ? used.number : null
   const state: PieceMatchState = {
     closest,
@@ -58,6 +84,16 @@ export function usePieceMatch({ match, hex, latestHex, catalog }: PieceMatchInpu
     label: spot && typed?.spot === spot ? typed.text : '',
     labels,
     canUndo: usedNumber !== null && match.canUndo(usedNumber),
+    push: {
+      available: ready ? [...nextThreads.keys()] : [],
+      pushed: current?.pushed ?? false,
+      onPush: (direction) => {
+        const next = nextThreads.get(direction)
+        const rgb = hex && hexToRgb(hex)
+        if (next && rgb) choose(rankDmcThreadsByDeltaE(rgb, [next])[0], true)
+      },
+      onReset: () => { if (primary) choose(primary) },
+    },
     onLabel: (text) => setTyped({ spot, text }),
     onUse: (thread, label) => {
       if (!spot) return
@@ -73,11 +109,7 @@ export function usePieceMatch({ match, hex, latestHex, catalog }: PieceMatchInpu
 
   return {
     state,
-    /** The thread being tried instead of the closest match, for this sample only. */
-    chosen: chosen && chosen.hex === hex && chosen.spot === spot ? chosen.thread : null,
-    choose: (thread: ShownThread) => {
-      // Until the match for this color arrives, the threads on screen belong to the one before.
-      if (hex && latestHex === hex) setChosen({ hex, spot, thread })
-    },
+    shown,
+    choose: (thread: ShownThread) => choose(thread),
   }
 }

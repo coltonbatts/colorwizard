@@ -1,8 +1,9 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { BrushPicker, CorrectColors, PieceChoice, PieceNotice, PieceStrip, SecondAnswer, UseInPiece, type CorrectColorsProps } from './PieceParts'
+import { BrushPicker, CorrectColors, PieceChoice, PieceNotice, PieceStrip, PushRow, SecondAnswer, UseInPiece, type CorrectColorsProps } from './PieceParts'
 import { emptyPiece, recordSpot } from '@/lib/dmc/piece/piece'
+import { PUSH_DIRECTIONS } from '@/lib/dmc/piece/push'
 import type { ShownThread } from './ThreadView'
 import type { PieceMatchState } from './usePieceMatch'
 
@@ -14,6 +15,7 @@ const shownThread = (number: string, deltaE00: number): ShownThread => ({
 const noPieceMatch: PieceMatchState = {
   closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
+  push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
 }
 
 describe('BrushPicker', () => {
@@ -175,6 +177,30 @@ describe('PieceChoice', () => {
     }))
     expect(html).not.toContain('Closest in this piece')
     expect(html).toContain('data-added="shown"')
+  })
+})
+
+describe('PushRow', () => {
+  const render = (props: Partial<Parameters<typeof PushRow>[0]> = {}) => renderToStaticMarkup(createElement(PushRow, {
+    available: [...PUSH_DIRECTIONS], pushed: false, onPush: () => {}, onReset: () => {}, ...props,
+  }))
+  const buttons = (html: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map((match) => [match[2], match[1].includes('aria-disabled="true"')])
+
+  it('offers the six directions in order', () => {
+    expect(buttons(render())).toEqual([
+      ['Lighter', false], ['Darker', false], ['Brighter', false], ['Grayer', false], ['Warmer', false], ['Cooler', false],
+    ])
+  })
+
+  it('turns off a direction with no thread, without dropping the keyboard’s place', () => {
+    const html = render({ available: ['lighter', 'grayer'] })
+    expect(buttons(html).filter(([, off]) => off).map(([name]) => name)).toEqual(['Darker', 'Brighter', 'Warmer', 'Cooler'])
+    expect(html).not.toContain('disabled=""')
+  })
+
+  it('leads back to the closest match only after a push', () => {
+    expect(render()).not.toContain('Back to closest')
+    expect(render({ pushed: true })).toContain('Back to closest')
   })
 })
 

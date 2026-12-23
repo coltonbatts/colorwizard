@@ -125,7 +125,10 @@ export default function ThreadView({ hex, corrected, savedColor, existing, canSa
   const settledHex = useSettled(hex, SETTLE_MS)
   const { threads, failed, latest, latestHex } = useThreadMatch(hex, settledHex)
   const { catalog } = useDmcCatalog()
-  const { state: pieceState, chosen, choose } = usePieceMatch({ match: pieceMatch, hex, latestHex, catalog: catalog?.threads ?? null })
+  const savedThread = savedColor?.hex === hex ? savedColor.attachments.thread : undefined
+  const { state: pieceState, shown, choose } = usePieceMatch({
+    match: pieceMatch, hex, latestHex, catalog: catalog?.threads ?? null, primary: latest?.primary ?? null, saved: savedThread,
+  })
   const { copied, copy } = useCopy()
   const [named, setNamed] = useState<{ hex: string; name: string } | null>(null)
 
@@ -138,8 +141,6 @@ export default function ThreadView({ hex, corrected, savedColor, existing, canSa
   }, [settledHex])
 
   const stale = !threads && !failed
-  const savedThread = savedColor?.hex === hex ? savedColor.attachments.thread : undefined
-  const shown = chosen ?? savedThread ?? latest?.primary ?? null
   const alreadySaved = !!shown && existing?.attachments.thread?.number === shown.number
   const ready = !stale && named?.hex === hex
 

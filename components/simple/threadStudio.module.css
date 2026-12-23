@@ -213,7 +213,8 @@
 .heroCompare {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  height: 112px;
+  /* As tall as the longest name with two rows of pills, so Push stays put from thread to thread. */
+  height: 138px;
   border-radius: 6px;
   overflow: hidden;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);

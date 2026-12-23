@@ -8,6 +8,7 @@ import { formatCatalogDeltaE00 } from '@/lib/colorSemantics'
 import { THREAD_BRUSHES, type RGB, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { threadsByValue } from '@/lib/dmc/piece/list'
 import { MAX_LABEL, type ColorCorrection, type Piece } from '@/lib/dmc/piece/piece'
+import { PUSH_DIRECTIONS, type PushDirection } from '@/lib/dmc/piece/push'
 import { describeThreadFit } from '@/lib/dmc/threadFit'
 import type { ShownThread } from './ThreadView'
 import type { PieceSaveState } from './usePiece'
@@ -160,6 +161,54 @@ export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondA
   )
 }
 
+const PUSH_LABELS: Record<PushDirection, string> = {
+  lighter: 'Lighter', darker: 'Darker', brighter: 'Brighter', grayer: 'Grayer', warmer: 'Warmer', cooler: 'Cooler',
+}
+
+export interface PushRowProps {
+  /** Directions with a thread to go to. None while a new match loads. */
+  available: readonly PushDirection[]
+  /** The thread shown came from a push. */
+  pushed: boolean
+  onPush: (direction: PushDirection) => void
+  onReset: () => void
+}
+
+/** Moves the shown thread to the next one that way. Unavailable buttons stay focusable, so the keyboard keeps its place. */
+export function PushRow({ available, pushed, onPush, onReset }: PushRowProps) {
+  const buttonsRef = useRef<HTMLDivElement>(null)
+  return (
+    <div className={styles.push} role="group" aria-label="Push">
+      <div className={styles.pushHead}>
+        <span aria-hidden="true">Push</span>
+        {pushed && (
+          <button
+            type="button"
+            className={styles.link}
+            onClick={() => {
+              onReset()
+              // This button goes away, so hand the keyboard to the row it belongs to.
+              buttonsRef.current?.querySelector('button')?.focus({ preventScroll: true })
+            }}
+          >
+            Back to closest
+          </button>
+        )}
+      </div>
+      <div ref={buttonsRef} className={styles.pushButtons}>
+        {PUSH_DIRECTIONS.map((direction) => {
+          const off = !available.includes(direction)
+          return (
+            <button key={direction} type="button" aria-disabled={off} onClick={() => { if (!off) onPush(direction) }}>
+              {PUSH_LABELS[direction]}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export interface UseInPieceProps {
   disabled: boolean
   /** The number just recorded for this sample. */
@@ -232,9 +281,9 @@ export interface PieceChoiceProps {
   onChoose: (thread: ShownThread) => void
 }
 
-/** The second answer and "Use in this piece", the same in both Match cards. */
+/** The second answer, Push and "Use in this piece", the same in both Match cards. */
 export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
-  const { closest, hasSpot, onUse, ...use } = match
+  const { closest, hasSpot, push, onUse, ...use } = match
   const second = closest && closest.number !== primary.number ? closest : null
   const pressed = second?.number === shown.number
   // A phone has room for one: what was added while its thread is shown, otherwise the second answer if there is one.
@@ -244,6 +293,7 @@ export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceCho
       {second && (
         <SecondAnswer kind="closest" thread={second} pressed={pressed} onChoose={() => onChoose(pressed ? primary : second)} />
       )}
+      <PushRow {...push} />
       <UseInPiece {...use} disabled={stale || !hasSpot} onUse={(label) => onUse(shown, label)} />
     </div>
   )

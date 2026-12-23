@@ -212,14 +212,15 @@ export function ThreadMatchCard({
               </span>
             )}
           </div>
-
-          <p className={styles.heroFit}>
-            <b>{fit.label}.</b> {fit.detail}
-          </p>
         </div>
 
         <div className={styles.heroChoice}>
           <PieceChoice match={pieceMatch} primary={threads.primary} shown={shown} stale={stale} onChoose={onChoose} />
+
+          {/* Below Push, because its length changes with each thread and would move the buttons. */}
+          <p className={styles.heroFit}>
+            <b>{fit.label}.</b> {fit.detail}
+          </p>
 
           <div className={styles.heroActions}>
             <button type="button" className={styles.btnSecondary} onClick={onSave} disabled={!canSave || stale}>
@@ -740,7 +741,10 @@ export default function ThreadStudio({
   const sampleHex = color?.hex ?? null
   const settledHex = useSettled(sampleHex, SETTLE_MS)
   const { threads, failed: matchFailed, latest, latestHex } = useThreadMatch(sampleHex, settledHex, imageValue)
-  const { state: pieceState, chosen, choose } = usePieceMatch({ match: pieceMatch, hex: sampleHex, latestHex, catalog: catalog?.threads ?? null })
+  const savedThread = color && savedColor?.hex === color.hex ? savedColor.attachments.thread : undefined
+  const { state: pieceState, shown, choose } = usePieceMatch({
+    match: pieceMatch, hex: sampleHex, latestHex, catalog: catalog?.threads ?? null, primary: latest?.primary ?? null, saved: savedThread,
+  })
   const [named, setNamed] = useState<{ hex: string; name: string } | null>(null)
   const [runSaved, setRunSaved] = useState<{ hex: string; count: number } | null>(null)
 
@@ -821,10 +825,6 @@ export default function ThreadStudio({
 
   // Match derived values
   const stale = !!color && !threads && !matchFailed
-  const savedThread = color && savedColor?.hex === color.hex ? savedColor.attachments.thread : undefined
-  const shown = color
-    ? (chosen ?? savedThread ?? latest?.primary ?? null)
-    : null
   const shownCatalogThread = shown ? (byNumber.get(shown.number) ?? null) : null
   const closestOwnedForMatch = useMemo(() => {
     if (!color || !catalog || stash.length === 0) return null
