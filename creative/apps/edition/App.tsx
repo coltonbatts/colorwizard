@@ -144,7 +144,7 @@ export function App() {
                   <td><button className="linkish" onClick={() => { setSelected(p.number); setView('plate') }} title="See this plate">{p.name}</button></td>
                   <td onClick={(e) => e.stopPropagation()}><ColorInput label={`Color of ${p.name}`} value={p.hex} onChange={(hex) => lock(p, { hex })} /></td>
                   <td className="n">{percent(p.areaPx / total)}</td>
-                  <td onClick={(e) => e.stopPropagation()}><label className="check"><input type="checkbox" aria-label={`Lock ${p.name}`} checked={p.locked} onChange={(e) => (e.target.checked ? lock(p, {}) : unlock(p))} /></label></td>
+                  <td onClick={(e) => e.stopPropagation()}><label className="check"><input type="checkbox" aria-label={`Lock ${p.name}`} checked={settings.locked.some((i) => i.hex === p.hex)} onChange={(e) => (e.target.checked ? lock(p, {}) : unlock(p))} /></label></td>
                 </tr>
               ))}</tbody>
             </table>

@@ -103,6 +103,8 @@ export function App() {
   const pulls = pull.done?.input === input ? pull.done!.output : null
   const byId = useMemo(() => new Map(report?.pictures.map((p, i) => [p.id, { report: p, index: i }])), [report])
 
+  const paintKey = (p: { ownPalette: string[] }) => `${view}:${(view === 'own' ? p.ownPalette : report!.palette.map((c) => c.hex)).join()}`
+
   // Repaint in the background, a picture at a time; a newer palette abandons the older round.
   const [painted, setPainted] = useState<ReadonlyMap<number, { key: string; canvas: HTMLCanvasElement }>>(new Map())
   useEffect(() => {
@@ -112,7 +114,7 @@ export function App() {
     void (async () => {
       for (const p of report.pictures) {
         const hexes = view === 'own' ? p.ownPalette : shared
-        const key = `${view}:${hexes.join()}`
+        const key = paintKey(p)
         if (!hexes.length || painted.get(p.id)?.key === key) continue
         try {
           const buffer = await worker.get().paint(p.id, hexes, view === 'misses' ? CLEAR_MISS : null)
@@ -151,8 +153,11 @@ export function App() {
       const c = sheet.cells[i]
       const y = c.y + SHEET.band + SHEET.gap
       const r = byId.get(item.id)?.report
-      const image = mode === 'original' ? item.image : painted.get(item.id)?.canvas ?? item.image
-      ctx.drawImage(image, c.x, y, c.width, c.height)
+      const done = r && painted.get(item.id)?.key === paintKey(r) ? painted.get(item.id)!.canvas : null
+      // Until its repaint is ready a picture is shown faded, never as another view's result.
+      if (mode !== 'original' && !done) ctx.globalAlpha = 0.25
+      ctx.drawImage(mode !== 'original' && done ? done : item.image, c.x, y, c.width, c.height)
+      ctx.globalAlpha = 1
       if (item.id === choose) {
         ctx.lineWidth = 2 / px
         ctx.strokeStyle = '#000'
@@ -226,7 +231,7 @@ export function App() {
                 <td><ColorInput label={`Color of ${c.name}`} value={c.hex} onChange={(hex) => lock(c.hex, c.locked ? c.name : '', hex)} /></td>
                 <td>{c.name}</td>
                 <td className="n">{percent(c.usage)}</td>
-                <td><label className="check"><input type="checkbox" aria-label={`Lock ${c.name}, ${c.hex}`} checked={c.locked} onChange={(e) => (e.target.checked ? lock(c.hex, /^Color \d+$/.test(c.name) ? '' : c.name, c.hex) : setSettings((s) => ({ ...s, locked: s.locked.filter((l) => l.hex !== c.hex) })))} /></label></td>
+                <td><label className="check"><input type="checkbox" aria-label={`Lock ${c.name}, ${c.hex}`} checked={settings.locked.some((l) => l.hex === c.hex)} onChange={(e) => (e.target.checked ? lock(c.hex, /^Color \d+$/.test(c.name) ? '' : c.name, c.hex) : setSettings((s) => ({ ...s, locked: s.locked.filter((l) => l.hex !== c.hex) })))} /></label></td>
               </tr>
             ))}
           </tbody></table>}

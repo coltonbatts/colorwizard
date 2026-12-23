@@ -10,7 +10,7 @@ import { traceOptions } from '../../shared/SizeFields'
 import { Check, Key, NumberField, percent, Section, Segmented, Select, Slider } from '../../shared/ui'
 import { samplePrint, useExport } from '../../shared/usePicture'
 import { Viewport, type StagePointer, type View, type ViewportHandle } from '../../shared/viewport'
-import { DEFAULT_TOLERANCES, measure, MIN_VALID, NO_MOVE, parseSetup, placedCorners, setupJson, UNIT_CORNERS, type Alignment, type Region, type Tolerances } from './continuity'
+import { DEFAULT_TOLERANCES, measureBase, MIN_VALID, NO_MOVE, parseSetup, placedCorners, setupJson, UNIT_CORNERS, withLimits, type Alignment, type BaseStats, type Region, type Tolerances } from './continuity'
 import type { ContinuityApi } from './continuity.worker'
 import { CAVEAT, headline, regionsCsv, reportHtml, signed } from './exports'
 import { overlayColors, paintOverlay, type OverlayName } from './overlay'
@@ -110,8 +110,15 @@ export function App() {
   const task = useLatestTask((i: NonNullable<typeof input>) => worker.get().compare(i.side, i.alignment), input, source, 30)
   const result = task.done?.output ?? null
   const fresh = !task.busy && task.done?.input === input
-  const whole = useMemo(() => (result ? measure(result.reference, result.aligned, tolerances) : null), [result, tolerances])
-  const rows = useMemo(() => (result ? regions.map((region) => ({ region, stats: measure(result.reference, result.aligned, tolerances, region) })) : []), [result, regions, tolerances])
+  const whole = useMemo(() => (result ? withLimits(result.base, result.reference, result.aligned, tolerances) : null), [result, tolerances])
+  // Renaming an area or moving a limit must not measure everything again.
+  const bases = useMemo(() => new Map<string, BaseStats>(), [result]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => (result ? regions.map((region) => {
+    const key = [region.x, region.y, region.width, region.height].join()
+    const base = bases.get(key) ?? measureBase(result.reference, result.aligned, region)
+    bases.set(key, base)
+    return { region, stats: withLimits(base, result.reference, result.aligned, tolerances, region) }
+  }) : []), [result, bases, regions, tolerances])
 
   const a = useMemo(() => (result ? toCanvas(result.reference) : reference ? toCanvas(reference.buffer) : null), [result, reference])
   const b = useMemo(() => (result ? toCanvas(result.aligned.picture) : null), [result])

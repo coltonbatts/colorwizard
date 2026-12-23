@@ -13,7 +13,9 @@ export interface TaskState<I, O> {
  * changed are dropped, so one picture's result can never appear under another.
  */
 export function useLatestTask<I, O>(run: (input: I) => Promise<O>, input: I | null, source: unknown, delay = 60): TaskState<I, O> {
-  const [state, setState] = useState<TaskState<I, O>>({ busy: false, done: null, error: null })
+  // `settled` is the input that last finished or failed. Busy is worked out while drawing, so there
+  // is no moment where a new input shows an old "up to date".
+  const [state, setState] = useState<{ settled: I | null; done: TaskState<I, O>['done']; error: string | null }>({ settled: null, done: null, error: null })
   const wanted = useRef<{ input: I | null; source: unknown }>({ input, source })
   wanted.current = { input, source }
   const running = useRef(false)
@@ -32,11 +34,11 @@ export function useLatestTask<I, O>(run: (input: I) => Promise<O>, input: I | nu
       try {
         const output = await runRef.current(now!)
         if (alive.current && wanted.current.source === from) {
-          setState({ busy: wanted.current.input !== now, done: { input: now!, output, ms: performance.now() - t0 }, error: null })
+          setState({ settled: now, done: { input: now!, output, ms: performance.now() - t0 }, error: null })
         }
       } catch (e) {
         if (alive.current && wanted.current.source === from) {
-          setState((s) => ({ ...s, busy: wanted.current.input !== now, error: e instanceof Error ? e.message : String(e) }))
+          setState((s) => ({ ...s, settled: now, error: e instanceof Error ? e.message : String(e) }))
         }
       }
     }
@@ -47,14 +49,13 @@ export function useLatestTask<I, O>(run: (input: I) => Promise<O>, input: I | nu
     alive.current = true
     return () => { alive.current = false }
   }, [])
-  useEffect(() => { setState({ busy: false, done: null, error: null }) }, [source])
+  useEffect(() => { setState({ settled: null, done: null, error: null }) }, [source])
   useEffect(() => {
     if (input === null) return
-    setState((s) => (s.busy ? s : { ...s, busy: true }))
     const timer = setTimeout(() => void pump(), delay)
     return () => clearTimeout(timer)
   }, [input, source, delay, pump])
-  return state
+  return { busy: input !== null && state.settled !== input, done: state.done, error: state.error }
 }
 
 /** Drop, paste and pick files. Returns props for the drop area and a function that opens the picker. */

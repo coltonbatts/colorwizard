@@ -1,7 +1,7 @@
 import { expose, transfer } from 'comlink'
 import { downscale, fitWithin } from '../../../lib/creative-engine/raster'
 import type { PixelBuffer } from '../../../lib/creative-engine/types'
-import { compareFrames, refineAlignment, type Aligned, type Alignment } from './continuity'
+import { compareFrames, measureBase, refineAlignment, type Aligned, type Alignment, type BaseStats } from './continuity'
 
 let reference: PixelBuffer | null = null
 let comparison: PixelBuffer | null = null
@@ -23,11 +23,11 @@ const api = {
       working = null
     } else comparison = buffer
   },
-  compare(side: number, alignment: Alignment): { reference: PixelBuffer; aligned: Aligned } {
+  compare(side: number, alignment: Alignment): { reference: PixelBuffer; aligned: Aligned; base: BaseStats } {
     const { a, b } = both(side)
     const aligned = compareFrames(a, b, alignment)
     const c = aligned.comparison
-    return transfer({ reference: a, aligned }, [aligned.picture.data.buffer, c.valid.buffer, c.deltaL.buffer, c.deltaE.buffer, c.lightRatio.buffer] as ArrayBuffer[])
+    return transfer({ reference: a, aligned, base: measureBase(a, aligned) }, [aligned.picture.data.buffer, c.valid.buffer, c.deltaL.buffer, c.deltaE.buffer, c.lightRatio.buffer] as ArrayBuffer[])
   },
   refine(alignment: Alignment) {
     const { a, b } = both(512)

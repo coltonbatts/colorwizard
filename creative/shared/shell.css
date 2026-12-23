@@ -143,7 +143,7 @@ textarea { width: 100%; border: 1px solid var(--rule); border-radius: 0; padding
 .legend { height: 10px; border: 1px solid var(--ink); margin: 4px 0; }
 .linkish.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; min-width: 0; }
 .table .num.text { width: 100%; text-align: left; }
-.file-button { display: inline-flex; align-items: center; }
+.file-button { position: relative; display: inline-flex; align-items: center; }
 .file-button:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
 .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .btn[aria-pressed="true"]:hover { background: #333; }

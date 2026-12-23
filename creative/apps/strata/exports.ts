@@ -102,7 +102,7 @@ export function referenceHtml(model: StrataModel, geometry: VectorGeometry, sett
   const paths = model.layers.map((_, i) => slotLoopsToSvgPath(unionLoops(geometry, (s) => s >= i), geometry.arcs, thumb))
   const frame = `<rect x="${mm(place.offsetX)}" y="${mm(place.offsetY)}" width="${mm(settings.widthMm)}" height="${mm(settings.heightMm)}" fill="none" stroke="#999" stroke-width="${mm(place.pageWidth / 300)}"/>`
   const cells = [
-    ...(settings.backing ? [`<li><svg viewBox="${box}"><rect x="${mm(place.offsetX)}" y="${mm(place.offsetY)}" width="${mm(settings.widthMm)}" height="${mm(settings.heightMm)}" fill="#d0d0d0"/></svg><b>0 Backing</b><span>0 to ${formatLength(settings.thicknessMm, u)}</span></li>`] : []),
+    ...(settings.backing ? [`<li><svg viewBox="${box}"><rect x="${mm(place.offsetX)}" y="${mm(place.offsetY)}" width="${mm(settings.widthMm)}" height="${mm(settings.heightMm)}" fill="#d0d0d0"/></svg><b>0</b><span>Backing<br>0 to ${formatLength(settings.thicknessMm, u)}</span></li>`] : []),
     ...model.layers.map((l, i) => `<li><svg viewBox="${box}">${frame}${i > 0 ? `<path d="${paths[i - 1]}" fill="#e2e2e2" fill-rule="evenodd"/>` : ''}<path d="${paths[i]}" fill="#222" fill-rule="evenodd"/></svg><b>${l.number}</b><span>${formatLength(stack.layers[i].bottom, u)} to ${formatLength(stack.layers[i].top, u)}<br>${l.pieces === 1 ? '1 piece' : `${l.pieces} pieces`}, ${l.holes === 1 ? '1 hole' : `${l.holes} holes`}<br>${Math.round((l.areaPx * cell) / 100).toLocaleString('en-US')} cm²</span></li>`),
   ].join('\n')
   const warnings = findings.filter((f) => f.severity === 'warn')

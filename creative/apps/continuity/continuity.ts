@@ -9,7 +9,6 @@ import { valueMap } from '../../../lib/creative-engine/field'
 import { comparePictures, type Comparison } from '../../../lib/creative-engine/compare'
 import { luminance8, luminanceToLstar } from '../../../lib/creative-engine/color'
 import { downscale } from '../../../lib/creative-engine/raster'
-import { summarize } from '../../../lib/creative-engine/stats'
 import { homographyFromQuads, invert, isConvexQuad, multiply, similarity, transformPoint, warp, type Matrix3, type Point, type Quad } from '../../../lib/creative-engine/transform'
 import type { PixelBuffer } from '../../../lib/creative-engine/types'
 
@@ -120,43 +119,67 @@ export interface Stats {
   overColor: number
 }
 
-/** Statistics over a rectangle in fractions of the frame; the whole frame by default. */
-export function measure(reference: PixelBuffer, aligned: Aligned, tolerances: Tolerances, area: Omit<Region, 'id' | 'name'> = { x: 0, y: 0, width: 1, height: 1 }): Stats {
-  const { width: W, height: H } = reference
+type Area = Omit<Region, 'id' | 'name'>
+const WHOLE: Area = { x: 0, y: 0, width: 1, height: 1 }
+/** Everything that does not depend on the limits. */
+export type BaseStats = Omit<Stats, 'overLightness' | 'overColor'>
+
+function boundsOf({ width: W, height: H }: Size, area: Area) {
   const x0 = Math.max(0, Math.min(W - 1, Math.round(area.x * W)))
   const y0 = Math.max(0, Math.min(H - 1, Math.round(area.y * H)))
-  const x1 = Math.max(x0 + 1, Math.min(W, Math.round((area.x + area.width) * W)))
-  const y1 = Math.max(y0 + 1, Math.min(H, Math.round((area.y + area.height) * H)))
+  return { x0, y0, x1: Math.max(x0 + 1, Math.min(W, Math.round((area.x + area.width) * W))), y1: Math.max(y0 + 1, Math.min(H, Math.round((area.y + area.height) * H))) }
+}
+
+/** Statistics over a rectangle in fractions of the frame; the whole frame by default. */
+export function measureBase(reference: PixelBuffer, aligned: Aligned, area: Area = WHOLE): BaseStats {
+  const W = reference.width
+  const { x0, y0, x1, y1 } = boundsOf(reference, area)
   const { valid, deltaL, deltaE, lightRatio } = aligned.comparison
-  const dL: number[] = []
-  const absL: number[] = []
-  const dE: number[] = []
-  const ratio: number[] = []
+  const pixels = (x1 - x0) * (y1 - y0)
+  const absL = new Float32Array(pixels)
+  const dE = new Float32Array(pixels)
+  const ratio = new Float32Array(pixels)
+  let n = 0
+  let measured = 0
   let a = 0
-  let b = 0
+  let sumL = 0
+  let sumE = 0
+  for (let y = y0; y < y1; y++) for (let i = y * W + x0; i < y * W + x1; i++) {
+    if (!valid[i]) continue
+    a += lstar(reference, i)
+    sumL += deltaL[i]
+    sumE += deltaE[i]
+    absL[n] = Math.abs(deltaL[i])
+    dE[n++] = deltaE[i]
+    if (Number.isFinite(lightRatio[i])) ratio[measured++] = lightRatio[i]
+  }
+  // Nearest rank, on the values that were kept.
+  const rank = (values: Float32Array, count: number, q: number) => (count ? values.subarray(0, count).sort()[Math.max(0, Math.ceil(q * count) - 1)] : NaN)
+  return {
+    pixels, validShare: n / pixels, lightnessA: a / n, lightnessB: (a + sumL) / n, meanDeltaL: sumL / n, p95AbsDeltaL: rank(absL, n, 0.95),
+    meanDeltaE: sumE / n, p95DeltaE: rank(dE, n, 0.95), lightRatio: rank(ratio, measured, 0.5), ratioSkipped: n ? (n - measured) / n : 0,
+  }
+}
+
+/** Adds how much is over the limits. Quick enough to run while a limit is being dragged. */
+export function withLimits(base: BaseStats, reference: Size, aligned: Aligned, tolerances: Tolerances, area: Area = WHOLE): Stats {
+  const { x0, y0, x1, y1 } = boundsOf(reference, area)
+  const { valid, deltaL, deltaE } = aligned.comparison
+  let n = 0
   let overL = 0
   let overE = 0
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const i = y * W + x
+  for (let y = y0; y < y1; y++) for (let i = y * reference.width + x0; i < y * reference.width + x1; i++) {
     if (!valid[i]) continue
-    dL.push(deltaL[i])
-    absL.push(Math.abs(deltaL[i]))
-    dE.push(deltaE[i])
-    ratio.push(lightRatio[i])
-    a += lstar(reference, i)
-    b += lstar(aligned.picture, i)
+    n++
     if (Math.abs(deltaL[i]) > tolerances.lightness) overL++
     if (deltaE[i] > tolerances.color) overE++
   }
-  const n = dL.length
-  const e = summarize(dE)
-  const r = summarize(ratio)
-  const pixels = (x1 - x0) * (y1 - y0)
-  return {
-    pixels, validShare: n / pixels, lightnessA: a / n, lightnessB: b / n, meanDeltaL: summarize(dL).mean, p95AbsDeltaL: summarize(absL).p95,
-    meanDeltaE: e.mean, p95DeltaE: e.p95, lightRatio: r.median, ratioSkipped: n ? r.skipped / n : 0, overLightness: overL / n, overColor: overE / n,
-  }
+  return { ...base, overLightness: overL / n, overColor: overE / n }
 }
+
+export const measure = (reference: PixelBuffer, aligned: Aligned, tolerances: Tolerances, area: Area = WHOLE): Stats =>
+  withLimits(measureBase(reference, aligned, area), reference, aligned, tolerances, area)
+
 const lstar = (p: PixelBuffer, i: number) => luminanceToLstar(luminance8(p.data[i * 4], p.data[i * 4 + 1], p.data[i * 4 + 2]))
 
 /* ---------- Refining a rough alignment ---------- */
