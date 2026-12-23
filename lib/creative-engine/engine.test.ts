@@ -28,7 +28,7 @@ import { selectMedoids } from './medoids'
 import { assignPixels, fitPalette, labelError, matchHistogram, mergeHistograms, paintLabels, paletteColor, parseHex } from './palette'
 import { seededRandom } from './random'
 import { downscale, encodeLinear, fitWithin, opaqueMask } from './raster'
-import { connectedRegions } from './regions'
+import { connectedRegions, countNestedPieces } from './regions'
 import { summarize, summarizeWeighted } from './stats'
 import { NO_LABEL, type PixelBuffer } from './types'
 
@@ -215,6 +215,26 @@ describe('regions and distances', () => {
     expect(four.id[8]).toBe(-1)
     expect([...four.bounds.slice(8)]).toEqual([2, 1, 2, 1])
     expect(connectedRegions(labels, 4, 3, 8).count).toBe(2)
+  })
+
+  it('counts pieces and holes of nested levels exactly as a per-level search does', () => {
+    const rand = seededRandom(3)
+    for (const [w, h] of [[30, 20], [17, 17], [1, 9], [12, 1]]) for (let trial = 0; trial < 20; trial++) {
+      const labels = Uint8Array.from({ length: w * h }, () => (rand() < 0.1 ? NO_LABEL : Math.floor(rand() * 4)))
+      const fast = countNestedPieces(labels, w, h, 5)
+      for (let level = 0; level < 5; level++) {
+        const on = labels.map((l) => (l !== NO_LABEL && l >= level ? 0 : NO_LABEL))
+        const off = on.map((l) => (l === 0 ? NO_LABEL : 0))
+        const space = connectedRegions(off, w, h, 8)
+        let holes = 0
+        for (let r = 0; r < space.count; r++) {
+          const [x0, y0, x1, y1] = space.bounds.slice(r * 4, r * 4 + 4)
+          if (x0 > 0 && y0 > 0 && x1 < w - 1 && y1 < h - 1) holes++
+        }
+        expect(fast.pieces[level]).toBe(connectedRegions(on, w, h).count)
+        expect(fast.holes[level]).toBe(holes)
+      }
+    }
   })
 
   const mask = (rows: string[]) => ({ w: rows[0].length, h: rows.length, at: (i: number) => rows[Math.floor(i / rows[0].length)][i % rows[0].length] === '#' })

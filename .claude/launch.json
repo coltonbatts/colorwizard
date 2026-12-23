@@ -6,6 +6,18 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "creative",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:creative"],
+      "port": 3100
+    },
+    {
+      "name": "strata",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:strata"],
+      "port": 3101
     }
   ]
 }

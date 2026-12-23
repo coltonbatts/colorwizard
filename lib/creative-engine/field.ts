@@ -11,19 +11,38 @@ export function valueMap(data: Uint8ClampedArray, width: number, height: number)
   return out
 }
 
-function boxPass(src: Float32Array, dst: Float32Array, width: number, height: number, radius: number, horizontal: boolean) {
-  const lines = horizontal ? height : width
-  const length = horizontal ? width : height
-  const stride = horizontal ? 1 : width
+/** One running-mean pass along rows, edges clamped. */
+function boxRows(src: Float32Array, dst: Float32Array, width: number, height: number, radius: number) {
   const span = radius * 2 + 1
-  for (let line = 0; line < lines; line++) {
-    const base = horizontal ? line * width : line
-    const at = (i: number) => src[base + Math.min(length - 1, Math.max(0, i)) * stride]
+  for (let y = 0; y < height; y++) {
+    const base = y * width
+    const last = base + width - 1
     let sum = 0
-    for (let i = -radius; i <= radius; i++) sum += at(i)
-    for (let i = 0; i < length; i++) {
-      dst[base + i * stride] = sum / span
-      sum += at(i + radius + 1) - at(i - radius)
+    for (let i = -radius; i <= radius; i++) sum += src[base + Math.min(width - 1, Math.max(0, i))]
+    for (let x = 0; x < width; x++) {
+      dst[base + x] = sum / span
+      const add = base + x + radius + 1
+      const drop = base + x - radius
+      sum += src[add > last ? last : add] - src[drop < base ? base : drop]
+    }
+  }
+}
+
+/** The same along columns, a row at a time so memory is read in order. */
+function boxColumns(src: Float32Array, dst: Float32Array, width: number, height: number, radius: number) {
+  const span = radius * 2 + 1
+  const sum = new Float64Array(width)
+  for (let i = -radius; i <= radius; i++) {
+    const row = Math.min(height - 1, Math.max(0, i)) * width
+    for (let x = 0; x < width; x++) sum[x] += src[row + x]
+  }
+  for (let y = 0; y < height; y++) {
+    const base = y * width
+    const add = Math.min(height - 1, y + radius + 1) * width
+    const drop = Math.max(0, y - radius) * width
+    for (let x = 0; x < width; x++) {
+      dst[base + x] = sum[x] / span
+      sum[x] += src[add + x] - src[drop + x]
     }
   }
 }
@@ -35,9 +54,9 @@ export function blur(values: Float32Array, width: number, height: number, radius
   let a = values.slice()
   let b = new Float32Array(values.length)
   for (let pass = 0; pass < 3; pass++) {
-    boxPass(a, b, width, height, r, true)
+    boxRows(a, b, width, height, r)
     ;[a, b] = [b, a]
-    boxPass(a, b, width, height, r, false)
+    boxColumns(a, b, width, height, r)
     ;[a, b] = [b, a]
   }
   return a
@@ -170,6 +189,7 @@ export function bandsFromThresholds(values: Float32Array, thresholds: readonly n
  */
 export function blurMasked(values: Float32Array, mask: Uint8Array, width: number, height: number, radius: number): Float32Array {
   if (Math.round(radius) <= 0) return values.map((v, i) => (mask[i] ? v : 0))
+  if (mask.every((m) => m !== 0)) return blur(values, width, height, radius)
   const weight = Float32Array.from(mask, (m) => (m ? 1 : 0))
   const sum = blur(values.map((v, i) => (mask[i] ? v : 0)), width, height, radius)
   const total = blur(weight, width, height, radius)

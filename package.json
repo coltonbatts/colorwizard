@@ -29,7 +29,19 @@
     "tauri:build": "tauri build",
     "benchmark:paint": "vite-node -c vitest.config.ts scripts/paint-benchmark.ts",
     "benchmark:plan": "vite-node -c vitest.config.ts scripts/paint-plan-benchmark.ts",
-    "validate:paints": "node scripts/validate-paints.mjs"
+    "validate:paints": "node scripts/validate-paints.mjs",
+    "dev:creative": "vite -c creative/vite.config.ts --mode all",
+    "dev:strata": "vite -c creative/vite.config.ts --mode strata",
+    "dev:edition": "vite -c creative/vite.config.ts --mode edition",
+    "dev:palette-director": "vite -c creative/vite.config.ts --mode palette-director",
+    "dev:continuity": "vite -c creative/vite.config.ts --mode continuity",
+    "dev:contrast-inspector": "vite -c creative/vite.config.ts --mode contrast-inspector",
+    "build:creative": "node creative/build.mjs",
+    "test:engine": "vitest run lib/creative-engine",
+    "test:creative": "vitest run -c creative/vitest.config.ts",
+    "benchmark:engine": "vite-node -c vitest.config.ts creative/benchmark.ts",
+    "smoke:creative": "node creative/smoke.mjs",
+    "experiments": "vite-node -c vitest.config.ts creative/experiments/run.ts"
   },
   "dependencies": {
     "@fontsource/eb-garamond": "^5.2.7",
