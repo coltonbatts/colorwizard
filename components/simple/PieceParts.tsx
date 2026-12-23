@@ -168,7 +168,7 @@ const PUSH_LABELS: Record<PushDirection, string> = {
 export interface PushRowProps {
   /** Directions with a thread to go to. None while a new match loads. */
   available: readonly PushDirection[]
-  /** The thread shown came from a push. */
+  /** The thread shown came from a push and isn't the closest match. */
   pushed: boolean
   onPush: (direction: PushDirection) => void
   onReset: () => void
@@ -207,6 +207,14 @@ export function PushRow({ available, pushed, onPush, onReset }: PushRowProps) {
       </div>
     </div>
   )
+}
+
+/** How close the shown thread is. The full sentence is written for the closest match, so any other thread gets the short label. */
+export function ShownFit({ shown, primary }: { shown: ShownThread; primary: ShownThread }) {
+  const fit = describeThreadFit(shown.deltaE00, shown.colorConfidence)
+  return shown.number === primary.number
+    ? <><b>{fit.label}.</b> {fit.detail}</>
+    : <><b>{fit.label}</b> {formatCatalogDeltaE00(shown.deltaE00)}</>
 }
 
 export interface UseInPieceProps {

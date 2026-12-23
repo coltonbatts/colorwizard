@@ -10,11 +10,11 @@
 import { useEffect, useState } from 'react'
 import { getColorName } from '@/lib/colorNaming'
 import type { SaveInput, SavedColor } from '@/lib/colorLibrary'
-import { closeThreads, describeThreadFit } from '@/lib/dmc/threadFit'
+import { closeThreads } from '@/lib/dmc/threadFit'
 import type { ColorConfidence, ThreadMatchResult } from '@/lib/dmc/types'
 import BasisNote from './BasisNote'
 import FlossImage from './FlossImage'
-import { PieceChoice, type PieceMatchBindings } from './PieceParts'
+import { PieceChoice, ShownFit, type PieceMatchBindings } from './PieceParts'
 import { SETTLE_MS, useCopy, useDmcCatalog, useSettled, useThreadMatch } from './readoutHooks'
 import { usePieceMatch, type PieceMatchState } from './usePieceMatch'
 import styles from './simple.module.css'
@@ -53,7 +53,6 @@ export function ThreadCard({ hex, corrected = false, threads, shown, pieceMatch,
     return <p className={styles.threadWaiting} role={failed ? 'alert' : 'status'}>{failed ? 'Thread matches are unavailable.' : 'Matching…'}</p>
   }
 
-  const fit = describeThreadFit(shown.deltaE00, shown.colorConfidence)
   const choices = [threads.primary, ...closeThreads(threads)]
   const ladder = threads.familyLadder
 
@@ -77,7 +76,7 @@ export function ThreadCard({ hex, corrected = false, threads, shown, pieceMatch,
       <PieceChoice match={pieceMatch} primary={threads.primary} shown={shown} stale={stale} onChoose={onChoose} />
       <button type="button" className={styles.threadSave} onClick={onSave} disabled={!canSave} aria-live="polite">{saveLabel}</button>
 
-      <p className={styles.threadFit}><b>{fit.label}.</b> {fit.detail}</p>
+      <p className={styles.threadFit}><ShownFit shown={shown} primary={threads.primary} /></p>
 
       <div className={styles.threadChoices} role="group" aria-label="Also close">
         {choices.map((thread) => (

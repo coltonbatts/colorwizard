@@ -62,6 +62,14 @@ describe('ThreadCard markup', () => {
     expect(out).toContain('Hard to tell apart on screen')
   })
 
+  it('rates a thread that is not the closest by label and ΔE only', () => {
+    const out = card({ shown: thread('922', 6, 'approximate') })
+    expect(out).toContain('Loose in catalog')
+    expect(out).toContain('ΔE₀₀ 6.0')
+    expect(out).toContain('approximate color')
+    expect(out).not.toMatch(/Nearest available|on screen/)
+  })
+
   it('never says exact, and keeps saying how the match was found', () => {
     const out = card()
     expect(out).not.toMatch(/exact/i)

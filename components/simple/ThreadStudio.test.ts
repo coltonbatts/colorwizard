@@ -145,6 +145,15 @@ describe('ThreadMatchCard', () => {
     expect(renderMatch({ pieceMatch: { ...noPieceMatch, closest: mid } })).not.toContain('Closest in this piece')
   })
 
+  it('gives the closest match its full sentence, and any other thread only its label and ΔE', () => {
+    expect(renderMatch()).toContain('on screen')
+    const html = renderMatch({ shown: { ...light, deltaE00: 8, colorConfidence: 'approximate' } })
+    expect(html).toContain('Loose in catalog')
+    expect(html).toContain('ΔE₀₀ 8.0')
+    expect(html).toContain('Approximate color')
+    expect(html).not.toMatch(/Nearest available|on screen/)
+  })
+
   it('never says exact and always includes the thread basis note', () => {
     const html = renderMatch()
     expect(html).not.toMatch(/exact/i)

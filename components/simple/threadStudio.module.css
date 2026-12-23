@@ -330,6 +330,8 @@
 }
 
 .heroFit {
+  /* Two lines, so what is below stays put when a thread has only the short label. */
+  min-height: 36px;
   margin: 2px 0 0;
   font-size: 13px;
   line-height: 1.38;

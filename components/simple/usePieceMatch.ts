@@ -86,7 +86,7 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
     canUndo: usedNumber !== null && match.canUndo(usedNumber),
     push: {
       available: ready ? [...nextThreads.keys()] : [],
-      pushed: current?.pushed ?? false,
+      pushed: !!current?.pushed && current.thread.number !== primary?.number,
       onPush: (direction) => {
         const next = nextThreads.get(direction)
         const rgb = hex && hexToRgb(hex)

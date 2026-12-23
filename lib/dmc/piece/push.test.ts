@@ -45,6 +45,10 @@ describe('pushThread', () => {
         const step = `${from.number} ${direction} ${to.number}`
         expect(to.number, step).not.toBe(from.number)
         expect(moved[direction](to), step).toBeGreaterThan(0)
+        if (direction === 'warmer' || direction === 'cooler') {
+          const target = direction === 'warmer' ? 55 : 250
+          expect(Math.abs(turn(to, target)), step).toBeLessThan(Math.abs(turn(from, target)))
+        }
         if (chroma(from) >= 0.02 && chroma(to) >= 0.02) expect(Math.abs(turn(from, to)), step).toBeLessThanOrEqual(40)
       }
     }

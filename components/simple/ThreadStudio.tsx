@@ -27,7 +27,7 @@ import {
   type BrowseGroupId,
   type GrayToneFilter,
 } from '@/lib/dmc/studio'
-import { closeThreads, describeThreadFit } from '@/lib/dmc/threadFit'
+import { closeThreads } from '@/lib/dmc/threadFit'
 import type {
   ColorConfidence,
   DMCThread,
@@ -49,7 +49,7 @@ import type {
 import { useDmcStore } from '@/lib/store/useDmcStore'
 import BasisNote from './BasisNote'
 import FlossImage from './FlossImage'
-import { MatchTools, PieceChoice, type MatchToolsProps, type PieceMatchBindings } from './PieceParts'
+import { MatchTools, PieceChoice, ShownFit, type MatchToolsProps, type PieceMatchBindings } from './PieceParts'
 import { SETTLE_MS, useCopy, useDmcCatalog, useSettled, useThreadMatch } from './readoutHooks'
 import type { PickedColor } from './SimpleCanvas'
 import type { ThreadMapSwapPreview } from './threadMapCanvas'
@@ -158,7 +158,6 @@ export function ThreadMatchCard({
     )
   }
 
-  const fit = describeThreadFit(shown.deltaE00, shown.colorConfidence)
   const tone = shownCatalogThread ? formatThreadTone(threadTone(shownCatalogThread)) : null
   const choices = [threads.primary, ...closeThreads(threads, 5)]
   const ladder = threads.familyLadder
@@ -219,7 +218,7 @@ export function ThreadMatchCard({
 
           {/* Below Push, because its length changes with each thread and would move the buttons. */}
           <p className={styles.heroFit}>
-            <b>{fit.label}.</b> {fit.detail}
+            <ShownFit shown={shown} primary={threads.primary} />
           </p>
 
           <div className={styles.heroActions}>

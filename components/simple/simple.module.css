@@ -2330,6 +2330,8 @@
 
 .threadCard > .threadFit {
   grid-area: fit;
+  /* Two lines, so what is below stays put when a thread has only the short label. */
+  min-height: 34px;
   margin: 8px 0;
   font-size: 13px;
   line-height: 1.3;

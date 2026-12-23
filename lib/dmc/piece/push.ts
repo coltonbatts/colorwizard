@@ -50,6 +50,8 @@ export function pushThread(from: DMCThread, direction: PushDirection, threads: r
 
     const dL = end.L - start.L
     const dC = end.C - start.C
+    // Turning past the target is only worth it while it still ends up nearer.
+    if (byHue && Math.abs(turn(end.h, TARGET_HUE[direction])) >= Math.abs(toTarget)) continue
     // The hue difference as a distance, so it adds up with the other two.
     const dH = 2 * Math.sqrt(start.C * end.C) * Math.sin(dh / 2)
     const move = {
