@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyPiece, hasChoice, isLastChoice, isLastRemoval, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
+import { emptyPiece, hasChoice, isLastChoice, isLastRemoval, isUnchangedCopy, MAX_LABEL, pieceLabels, recordChoice, recordSpot, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot, type RecordedChoice } from './piece'
+import { copyPiece } from './storage'
 
 const red = { number: '304', name: 'Christmas Red Medium', hex: '#B11F33', colorConfidence: 'measured' as const }
 const copper = { number: '720', name: 'Orange Spice Dark', hex: '#E55C1F', colorConfidence: 'approximate' as const }
@@ -160,5 +161,16 @@ describe('isLastRemoval', () => {
     expect(isLastRemoval(removed, null)).toBe(false)
     expect(isLastRemoval(relabelSpot(removed, 'b', 'hair', 30), { at: 20 })).toBe(false)
     expect(isLastRemoval(piece, { at: 20 })).toBe(false)
+  })
+})
+
+describe('isUnchangedCopy', () => {
+  it('holds for a copy until it changes, and never for a piece begun on its own picture', () => {
+    const piece = recordSpot(start(), red, spot('a'))
+    const copy = copyPiece(piece, 'B', 'Copy.png', 50, () => 'new')
+    expect(isUnchangedCopy(copy)).toBe(true)
+    expect(isUnchangedCopy(recordSpot(copy, copper, { ...spot('b'), at: 60 }))).toBe(false)
+    expect(isUnchangedCopy(piece)).toBe(false)
+    expect(isUnchangedCopy(start())).toBe(false)
   })
 })

@@ -206,13 +206,20 @@ describe('PieceStrip', () => {
   const black = { number: '310', name: 'Black', hex: '#161413', colorConfidence: 'measured' as const }
   const spot = (id: string) => ({ id, x: 0.5, y: 0.5, hex: '#A34628', at: 1 })
   const empty = emptyPiece('A', 'Poppies', 0)
-  const render = (piece: typeof empty) => renderToStaticMarkup(createElement(PieceStrip, { piece, onSeeAll: () => {} }))
+  const render = (piece: typeof empty, props = {}) => renderToStaticMarkup(createElement(PieceStrip, { piece, onSeeAll: () => {}, ...props }))
 
   it('counts the threads and leads to the list', () => {
     const html = render([spot('a'), spot('b')].reduce((piece, next) => recordSpot(piece, red, next), recordSpot(empty, black, spot('c'))))
     expect(html).toContain('This piece (2)')
     expect(html).toContain('See all')
     expect(html.indexOf('#B11F33')).toBeLessThan(html.indexOf('#161413'))
+  })
+
+  it('offers Undo and says the list couldn’t open only when told to', () => {
+    const piece = recordSpot(empty, red, spot('a'))
+    expect(render(piece)).not.toMatch(/Undo|role="alert"/)
+    expect(render(piece, { onUndo: () => {} })).toMatch(/>Undo<.*>See all</)
+    expect(render(piece, { listFailed: true })).toMatch(/role="alert"[^>]*>Couldn’t open the list/)
   })
 
   it('is absent while the piece has no threads', () => {

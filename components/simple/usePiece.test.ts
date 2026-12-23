@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyPiece, recordSpot, type Piece } from '@/lib/dmc/piece/piece'
+import { emptyPiece, isUnchangedCopy, recordSpot, type Piece } from '@/lib/dmc/piece/piece'
 import { loadPieces, PIECES_KEY, savePiece } from '@/lib/dmc/piece/storage'
 import { createPieceSession, persistPiece } from './usePiece'
 
@@ -155,6 +155,18 @@ describe('the open piece', () => {
       expect(stored('A')?.threads[0].spots).toHaveLength(2)
       expect(spotIds(stored('A'))).not.toContain('a')
       session.update((piece) => ({ ...piece, threads: [] }))
+      expect(stored('old')).toEqual(before)
+    })
+
+    it('can be taken back straight after, which leaves the saved piece and offers it again', () => {
+      save('old', 10, 'a')
+      const before = structuredClone(stored('old'))
+      const session = open()
+      session.continueFrom('old')
+      expect(session.getState().canUndo && isUnchangedCopy(session.getState().piece!)).toBe(true)
+      session.undo()
+      expect(session.getState()).toMatchObject({ piece: { pictureKey: 'A', threads: [] }, canUndo: false })
+      expect(offered(session)).toEqual(['old'])
       expect(stored('old')).toEqual(before)
     })
 

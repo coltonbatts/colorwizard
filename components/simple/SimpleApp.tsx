@@ -18,7 +18,7 @@ import { hexToRgb, rgbToHex } from '@/lib/color/conversions'
 import { computeImageValueContextFromCanvas } from '@/lib/dmc/studio'
 import { brushRadius, DEFAULT_BRUSH, loadBrush, storeBrush, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { blackProblem, clearBlack, clearFabric, correctColor, correctLightnessRange, fabricProblem, setCorrectionOn, tapBlack, tapFabric } from '@/lib/dmc/piece/correction'
-import { isLastChoice, recordChoice, type RecordedChoice } from '@/lib/dmc/piece/piece'
+import { isLastChoice, isUnchangedCopy, recordChoice, type RecordedChoice } from '@/lib/dmc/piece/piece'
 import { matchedColor, spotOnPicture, type PictureSample } from '@/lib/dmc/piece/sample'
 import { canvasPictureKey, type CanvasFace } from '@/lib/paint/canvasSetup'
 import type { SavedColor } from '@/lib/colorLibrary'
@@ -64,14 +64,26 @@ const ThreadView = dynamic(() => import('./ThreadView'))
 const MatchTools = dynamic(() => import('./PieceParts').then((parts) => parts.MatchTools))
 const PieceNotice = dynamic(() => import('./PieceParts').then((parts) => parts.PieceNotice))
 const PieceStrip = dynamic(() => import('./PieceParts').then((parts) => parts.PieceStrip))
-const PieceListPanel = dynamic(() => import('./PieceList').then((list) => list.PieceListPanel))
-const ContinuePiece = dynamic(() => import('./PieceList').then((list) => list.ContinuePiece))
+// Shown only once `loadPieceList` has worked, because a failed download while drawing takes the whole app down.
+const loadPieceList = () => import('./PieceList')
+const PieceListPanel = dynamic(() => loadPieceList().then((list) => list.PieceListPanel))
+const ContinuePiece = dynamic(() => loadPieceList().then((list) => list.ContinuePiece))
 
 const BUDGET_KEY = 'colorwizard-simple-plan-budget'
 const DEFAULT_BUDGET: Budget = 8
 // Keep detail for zooming in: 4096 holds a whole 12 MP phone photo. iOS canvas memory is tighter, so it gets less.
 const MAX_DIMENSION = 4096
 const MAX_DIMENSION_CONSTRAINED = 3072
+
+/** Runs `task` once the page is idle; returns a way to call it off. */
+function whenIdle(task: () => void): () => void {
+  if (typeof window.requestIdleCallback === 'function') {
+    const id = window.requestIdleCallback(task, { timeout: 3000 })
+    return () => window.cancelIdleCallback(id)
+  }
+  const id = window.setTimeout(task, 500)
+  return () => window.clearTimeout(id)
+}
 
 function loadBudget(): Budget {
   try {
@@ -154,8 +166,13 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   const [lastChoice, setLastChoice] = useState<RecordedChoice | null>(null)
   // The list of the piece's threads, in place of Match, and the thread whose spots are on the picture.
   const [pieceListOpen, setPieceListOpen] = useState(false)
+  const [pieceListReady, setPieceListReady] = useState(false)
+  const [pieceListFailed, setPieceListFailed] = useState(false)
+  /** The latest "See all", so one still loading doesn't open over what she did next. */
+  const pieceListRequestRef = useRef(0)
   const [shownSpots, setShownSpots] = useState<string | null>(null)
   const seeAllRef = useRef<HTMLButtonElement | null>(null)
+  const continueRef = useRef<HTMLElement>(null)
   // The strip can take a moment to load, so whoever wants its button focused says so before it is there.
   const focusSeeAllRef = useRef(false)
   const setSeeAll = useCallback((button: HTMLButtonElement | null) => {
@@ -204,21 +221,21 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   // first picture and the first click do not wait on a download, and the welcome image
   // does not share the network with them.
   useEffect(() => {
-    let idleId: number | undefined
-    let timerId: number | undefined
-    const warm = () => { void loadCanvas(); void loadReadout() }
-    const schedule = () => {
-      if (typeof window.requestIdleCallback === 'function') idleId = window.requestIdleCallback(warm, { timeout: 3000 })
-      else timerId = window.setTimeout(warm, 500)
-    }
+    let cancel: (() => void) | undefined
+    const schedule = () => { cancel = whenIdle(() => { void loadCanvas(); void loadReadout() }) }
     if (document.readyState === 'complete') schedule()
     else window.addEventListener('load', schedule, { once: true })
     return () => {
       window.removeEventListener('load', schedule)
-      if (idleId !== undefined) window.cancelIdleCallback(idleId)
-      if (timerId !== undefined) window.clearTimeout(timerId)
+      cancel?.()
     }
   }, [])
+
+  // The list next, once there is a picture to use it on. If that fails, the next sample or "See all" tries again.
+  useEffect(() => {
+    if (pieceListReady || !originalSource || !thread.isThreadSection) return
+    return whenIdle(() => { loadPieceList().then(() => setPieceListReady(true), () => {}) })
+  }, [originalSource, pieceListReady, sample, thread.isThreadSection])
 
   const imageValue = useMemo(() => computeImageValueContextFromCanvas(source), [source])
   const threadImageValue = useMemo(
@@ -290,9 +307,21 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
   }, [])
 
   const closePieceList = useCallback(() => {
+    ++pieceListRequestRef.current
+    setPieceListFailed(false)
     setPieceListOpen(false)
     setShownSpots(null)
   }, [])
+
+  const openPieceList = async () => {
+    armTap(null)
+    const request = ++pieceListRequestRef.current
+    const loaded = await loadPieceList().then(() => true, () => false)
+    if (loaded) setPieceListReady(true)
+    if (request !== pieceListRequestRef.current) return
+    setPieceListFailed(!loaded)
+    setPieceListOpen(loaded)
+  }
 
   // The taps and the list belong to Match, so choosing a tab, a tool or another picture drops them.
   // Done where the choice is made: a tab still loading its code never commits, so an effect could miss it.
@@ -750,9 +779,21 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
 
   // A picture with no threads has nothing to list, but may be a copy of one that does.
   const pieceStrip = piece && (piece.threads.length > 0
-    ? <PieceStrip piece={piece} seeAllRef={setSeeAll} onSeeAll={() => { armTap(null); setPieceListOpen(true) }} />
-    : (
+    ? (
+      <PieceStrip
+        piece={piece}
+        seeAllRef={setSeeAll}
+        onSeeAll={() => void openPieceList()}
+        listFailed={pieceListFailed}
+        onUndo={canUndoPiece && isUnchangedCopy(piece) ? () => {
+          flushSync(undoPiece)
+          continueRef.current?.focus({ preventScroll: true })
+        } : undefined}
+      />
+    )
+    : pieceListReady && (
       <ContinuePiece
+        summaryRef={continueRef}
         pieces={otherPieces.map((entry) => ({ piece: entry, changed: changedText(entry.updatedAt) }))}
         keepsCorrection={piece.correction !== null}
         onChoose={(key) => { focusSeeAllRef.current = true; continueFrom(key) }}

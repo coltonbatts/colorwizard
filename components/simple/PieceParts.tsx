@@ -3,7 +3,7 @@
  * No catalog, storage or map imports: SimpleApp loads this on its own.
  */
 
-import { useId, useRef, useState, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { formatCatalogDeltaE00 } from '@/lib/colorSemantics'
 import { THREAD_BRUSHES, type RGB, type ThreadBrush } from '@/lib/dmc/piece/brush'
 import { threadsByValue } from '@/lib/dmc/piece/list'
@@ -246,9 +246,27 @@ export interface UseInPieceProps {
 
 export function UseInPiece({ disabled, used, label, labels, canUndo, onLabel, onUse, onUndo }: UseInPieceProps) {
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // The picture can't take the focus, so a phone could keep its keyboard up over it. On the way up, so
+  // nothing moves under the finger, and before the sample turns the field off.
+  useEffect(() => {
+    const onRelease = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' && event.target instanceof HTMLCanvasElement) inputRef.current?.blur()
+    }
+    document.addEventListener('pointerup', onRelease, true)
+    return () => document.removeEventListener('pointerup', onRelease, true)
+  }, [])
   const typed = label.trim().toLowerCase()
   return (
-    <form className={styles.use} onSubmit={(event) => { event.preventDefault(); if (!disabled) onUse(label) }}>
+    <form
+      className={styles.use}
+      onSubmit={(event) => {
+        event.preventDefault()
+        // Puts a touch keyboard away. With a real keyboard the field keeps its place.
+        if (window.matchMedia('(pointer: coarse)').matches) inputRef.current?.blur()
+        if (!disabled) onUse(label)
+      }}
+    >
       <button ref={buttonRef} type="submit" className={styles.useButton} disabled={disabled}>Use in this piece</button>
       <div className={styles.added}>
         <p role="status">{used && `DMC ${used} added to this piece.`}</p>
@@ -267,6 +285,7 @@ export function UseInPiece({ disabled, used, label, labels, canUndo, onLabel, on
         )}
       </div>
       <input
+        ref={inputRef}
         className={styles.label}
         type="text"
         value={label}
@@ -333,10 +352,14 @@ export interface PieceStripProps {
   onSeeAll: () => void
   /** "See all", so closing the list can hand the keyboard back to it. */
   seeAllRef?: Ref<HTMLButtonElement>
+  /** Takes back continuing a saved piece. Only while that was the last change. */
+  onUndo?: () => void
+  /** The list's code couldn't be downloaded. */
+  listFailed?: boolean
 }
 
 /** The threads used so far, light to dark. */
-export function PieceStrip({ piece, onSeeAll, seeAllRef }: PieceStripProps) {
+export function PieceStrip({ piece, onSeeAll, seeAllRef, onUndo, listFailed = false }: PieceStripProps) {
   if (piece.threads.length === 0) return null
   return (
     <section className={styles.strip} aria-label="This piece">
@@ -344,7 +367,9 @@ export function PieceStrip({ piece, onSeeAll, seeAllRef }: PieceStripProps) {
       <div className={styles.stripColors} aria-hidden="true">
         {threadsByValue(piece).map((thread) => <i key={thread.number} style={{ backgroundColor: thread.hex }} />)}
       </div>
+      {onUndo && <button type="button" className={styles.link} onClick={onUndo}>Undo</button>}
       <button ref={seeAllRef} type="button" className={styles.link} onClick={onSeeAll}>See all</button>
+      {listFailed && <p className={styles.problem} role="alert">Couldn’t open the list. Check your connection and try again.</p>}
     </section>
   )
 }

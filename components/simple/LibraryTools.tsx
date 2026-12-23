@@ -61,7 +61,8 @@ export default function LibraryTools({ library, libraryReadable, pieces, savedPi
     document.body.appendChild(link)
     link.click()
     link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    // An iPhone asks before it downloads, and the file must still be there when she answers.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
     setProblem(null)
     setStatus(describeDownload(name, {
       colors: library.colors.length,

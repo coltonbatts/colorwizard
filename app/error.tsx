@@ -122,7 +122,7 @@ export default function Error({
           <div className="system-page-confirm" role="alertdialog" aria-labelledby="clear-data-title" aria-describedby="clear-data-detail">
             <p id="clear-data-title" className="system-page-confirm-title">Erase everything ColorWizard has saved here?</p>
             <p id="clear-data-detail">
-              Saved colors, notes, collections, palettes and settings will be gone for good.
+              Saved colors, notes, collections, thread pieces, palettes and settings will be gone for good.
               Backup files you have downloaded are not affected. Try {chunkLoad ? 'Reload' : 'Retry'} first.
             </p>
             <div className="system-page-actions">

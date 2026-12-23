@@ -3,7 +3,7 @@
  * piece on another copy of the picture. No storage: SimpleApp hands in the piece and the changes.
  */
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type Ref } from 'react'
 import { groupPiece, pieceListText, type PieceOrder } from '@/lib/dmc/piece/list'
 import { isLastRemoval, MAX_LABEL, pieceLabels, relabelSpot, removeSpot, removeThread, type Piece, type PieceSpot } from '@/lib/dmc/piece/piece'
 import { useCopy } from './readoutHooks'
@@ -271,14 +271,16 @@ export interface ContinuePieceProps {
   /** The open picture has a correction of its own, which stays. */
   keepsCorrection: boolean
   onChoose: (pictureKey: string) => void
+  /** What opens it, so Undo can hand the keyboard back to it. */
+  summaryRef?: Ref<HTMLElement>
 }
 
 /** For a picture with no threads yet, such as an edited copy of one she already worked from. */
-export function ContinuePiece({ pieces, keepsCorrection, onChoose }: ContinuePieceProps) {
+export function ContinuePiece({ pieces, keepsCorrection, onChoose, summaryRef }: ContinuePieceProps) {
   if (pieces.length === 0) return null
   return (
     <details className={styles.continue}>
-      <summary>Continue a saved piece</summary>
+      <summary ref={summaryRef}>Continue a saved piece</summary>
       <p>{keepsCorrection ? 'Copies its threads to this picture.' : 'Copies its threads and color correction to this picture.'} The saved piece stays as it is.</p>
       <ul className={styles.rows}>
         {pieces.map(({ piece, changed }) => (

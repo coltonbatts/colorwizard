@@ -111,6 +111,11 @@ export function isLastRemoval(piece: Piece, removal: { at: number } | null): boo
   return removal !== null && removal.at === piece.updatedAt
 }
 
+/** Whether this is another picture's piece just as it was copied here, so undoing the last change takes back the copy. */
+export function isUnchangedCopy(piece: Piece): boolean {
+  return piece.threads.length > 0 && piece.createdAt === piece.updatedAt
+}
+
 const hasSpot = (piece: Piece, spotId: string) =>
   piece.threads.some(thread => thread.spots.some(spot => spot.id === spotId))
 

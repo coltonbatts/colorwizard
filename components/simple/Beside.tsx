@@ -24,6 +24,9 @@ export interface BesideProps {
   onSwap: (from: string, to: string) => void
 }
 
+/** Longer than a phone takes to follow a tap with its click, even while it waits for a double tap. */
+const CLICK_WAIT_MS = 400
+
 export default function Beside({ shown, neighbors, all, fabric, stale, onSwap }: BesideProps) {
   const [open, setOpen] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -50,16 +53,31 @@ export default function Beside({ shown, neighbors, all, fabric, stale, onSwap }:
     menuRef.current?.querySelector('button')?.focus({ preventScroll: true })
     // The colors with it, since they are what a swap is judged by.
     rootRef.current?.scrollIntoView({ block: 'nearest' })
-    // On the click, not the press: closing moves what is below, which could slide out from under the press.
-    const onClick = (event: MouseEvent) => {
+    let timer: number | undefined
+    const isOutside = (event: Event) => {
       const button = (event.target as Element).closest('button')
-      if (button && rootRef.current?.contains(button)) return
+      return !button || !rootRef.current?.contains(button)
+    }
+    const closeFor = () => {
       setOpen(null)
       const swatch = swatchRef.current
       if (swatch && document.activeElement?.contains(swatch)) swatch.focus({ preventScroll: true })
     }
+    // On the click, not the press: closing moves what is below, which could slide out from under the press.
+    const onClick = (event: MouseEvent) => { if (isOutside(event)) closeFor() }
+    // iOS may send no click for a tap on something plain. A press that turns into a scroll is cancelled, so it ends without this.
+    const onRelease = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || !isOutside(event)) return
+      window.clearTimeout(timer)
+      timer = window.setTimeout(closeFor, CLICK_WAIT_MS)
+    }
     document.addEventListener('click', onClick)
-    return () => document.removeEventListener('click', onClick)
+    document.addEventListener('pointerup', onRelease)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('click', onClick)
+      document.removeEventListener('pointerup', onRelease)
+    }
   }, [isOpen, open])
 
   // A press on the picture starts a sample, which may take this swatch away, so the keyboard goes to the panel around it.
