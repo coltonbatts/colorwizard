@@ -10,6 +10,7 @@ import { threadsByValue } from '@/lib/dmc/piece/list'
 import { MAX_LABEL, type ColorCorrection, type Piece } from '@/lib/dmc/piece/piece'
 import { PUSH_DIRECTIONS, type PushDirection } from '@/lib/dmc/piece/push'
 import { describeThreadFit } from '@/lib/dmc/threadFit'
+import Beside from './Beside'
 import type { ShownThread } from './ThreadView'
 import type { PieceSaveState } from './usePiece'
 import type { PieceMatchState } from './usePieceMatch'
@@ -119,6 +120,8 @@ export function MatchTools({ brush, onBrushChange, correct }: MatchToolsProps) {
 /** The open picture's piece, as SimpleApp hands it to both Match cards. */
 export interface PieceMatchBindings {
   piece: Piece | null
+  /** The sample on screen, whether clicked, typed or saved. A new object each time a color is opened. */
+  sample: object | null
   /** Where the color was clicked, 0..1, and the color as sampled. A new object for each sample. */
   spot: { x: number; y: number; hex: string } | null
   /** Takes the picture's cast out of a sampled color. */
@@ -289,9 +292,9 @@ export interface PieceChoiceProps {
   onChoose: (thread: ShownThread) => void
 }
 
-/** The second answer, Push and "Use in this piece", the same in both Match cards. */
+/** The second answer, Push, Beside and "Use in this piece", the same in both Match cards. */
 export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
-  const { closest, hasSpot, push, onUse, ...use } = match
+  const { closest, hasSpot, push, beside, onUse, ...use } = match
   const second = closest && closest.number !== primary.number ? closest : null
   const pressed = second?.number === shown.number
   // A phone has room for one: what was added while its thread is shown, otherwise the second answer if there is one.
@@ -302,6 +305,7 @@ export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceCho
         <SecondAnswer kind="closest" thread={second} pressed={pressed} onChoose={() => onChoose(pressed ? primary : second)} />
       )}
       <PushRow {...push} />
+      <Beside shown={shown} {...beside} />
       <UseInPiece {...use} disabled={stale || !hasSpot} onUse={(label) => onUse(shown, label)} />
     </div>
   )

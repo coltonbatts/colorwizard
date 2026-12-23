@@ -730,6 +730,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
 
   const pieceMatch: PieceMatchBindings = {
     piece,
+    sample,
     spot: pieceSpot,
     correct: (rgb) => correctColor(rgb, correction),
     size: originalSource && { width: originalSource.width, height: originalSource.height },

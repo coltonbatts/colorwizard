@@ -4,11 +4,13 @@
 
 import { useMemo, useState } from 'react'
 import { hexToRgb } from '@/lib/color/conversions'
-import { closestInPiece } from '@/lib/dmc/piece/nearby'
+import { FABRIC_TARGET } from '@/lib/dmc/piece/correction'
+import { besideThreads, closestInPiece } from '@/lib/dmc/piece/nearby'
 import { PUSH_DIRECTIONS, pushThread } from '@/lib/dmc/piece/push'
 import { hasChoice, pieceLabels } from '@/lib/dmc/piece/piece'
 import { rankDmcThreadsByDeltaE } from '@/lib/dmc/match'
 import type { DMCThread } from '@/lib/dmc/types'
+import type { BesideProps } from './Beside'
 import type { PieceMatchBindings, PushRowProps } from './PieceParts'
 import type { ShownThread } from './ThreadView'
 
@@ -25,6 +27,8 @@ export interface PieceMatchState {
   /** Undo would take back `used`, and nothing else. */
   canUndo: boolean
   push: PushRowProps
+  /** The threads around this spot, to see the shown one against. */
+  beside: Omit<BesideProps, 'shown'>
   onLabel: (label: string) => void
   onUse: (thread: ShownThread, label: string) => void
   onUndo: () => void
@@ -43,11 +47,25 @@ export interface PieceMatchInput {
   saved?: ShownThread
 }
 
+/** The thread being tried instead of the closest match, and the sample and color it was tried for. */
+interface ChosenThread {
+  sample: object | null
+  hex: string
+  thread: ShownThread
+  pushed: boolean
+}
+
+/** The same color opened again is a new sample, so it starts over. */
+export function chosenFor(chosen: ChosenThread | null, sample: object | null, hex: string | null): ChosenThread | null {
+  return chosen && chosen.sample === sample && chosen.hex === hex ? chosen : null
+}
+
 export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }: PieceMatchInput) {
-  const { piece, spot } = match
+  const { piece, sample, spot, size } = match
   // Each is kept with the sample it was made for, so the next sample starts clean.
-  const [chosen, setChosen] = useState<{ hex: string; spot: PieceMatchBindings['spot']; thread: ShownThread; pushed: boolean } | null>(null)
+  const [chosen, setChosen] = useState<ChosenThread | null>(null)
   const [typed, setTyped] = useState<{ spot: PieceMatchBindings['spot']; text: string } | null>(null)
+  const [swapped, setSwapped] = useState<{ spot: PieceMatchBindings['spot']; swaps: Record<string, string> } | null>(null)
   const [used, setUsed] = useState<{ spot: PieceMatchBindings['spot']; number: string } | null>(null)
 
   // From the same color as the match beside it, so the two answers change together.
@@ -57,13 +75,13 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
   }, [catalog, latestHex, piece])
   const labels = useMemo(() => (piece ? pieceLabels(piece) : []), [piece])
 
-  /** The thread being tried instead of the closest match, for this sample only. */
-  const current = chosen && chosen.hex === hex && chosen.spot === spot ? chosen : null
-  const shown = hex ? current?.thread ?? saved ?? primary : null
+  const current = chosenFor(chosen, sample, hex)
+  const start = saved ?? primary
+  const shown = hex ? current?.thread ?? start : null
   // Until the match for this color arrives, the threads on screen belong to the one before.
   const ready = !!hex && latestHex === hex
   const choose = (thread: ShownThread, pushed = false) => {
-    if (ready) setChosen({ hex, spot, thread, pushed })
+    if (ready) setChosen({ sample, hex, thread, pushed })
   }
 
   const shownNumber = shown?.number
@@ -75,6 +93,11 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
       return next ? [[direction, next] as const] : []
     }))
   }, [catalog, shownNumber])
+
+  const swaps = spot && swapped?.spot === spot ? swapped.swaps : {}
+  const places = piece && spot && size && start && shown
+    ? besideThreads({ piece, at: spot, size, from: start.number, shown: shown.number, swaps })
+    : []
 
   const usedNumber = spot && used?.spot === spot && piece && hasChoice(piece, used.number, spot) ? used.number : null
   const state: PieceMatchState = {
@@ -93,6 +116,15 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
         if (next && rgb) choose(rankDmcThreadsByDeltaE(rgb, [next])[0], true)
       },
       onReset: () => { if (primary) choose(primary) },
+    },
+    beside: {
+      neighbors: places.map(({ thread }) => thread),
+      all: piece?.threads ?? [],
+      fabric: piece?.correctionOn && piece.correction ? FABRIC_TARGET : null,
+      onSwap: (from, to) => {
+        const place = places.find(({ thread }) => thread.number === from)
+        if (place) setSwapped({ spot, swaps: { ...swaps, [place.neighbor]: to } })
+      },
     },
     onLabel: (text) => setTyped({ spot, text }),
     onUse: (thread, label) => {

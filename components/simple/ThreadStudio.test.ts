@@ -12,6 +12,7 @@ const noPieceMatch: PieceMatchState = {
   closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
   push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
+  beside: { neighbors: [], all: [], fabric: null, onSwap: () => undefined },
 }
 
 const makeThread = (

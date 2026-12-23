@@ -235,6 +235,128 @@
   cursor: default;
 }
 
+/* The shown thread runs across the top, so it touches every neighbor. Nothing is drawn on the colors. */
+.beside {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.beside i {
+  display: block;
+}
+
+.besideHead {
+  margin: 4px 0 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--s-ink-2);
+}
+
+.besideHead strong {
+  margin-left: 4px;
+  font-family: var(--s-mono);
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+.besideShown {
+  height: 48px;
+}
+
+.besideRow {
+  display: flex;
+}
+
+.besideRow > * {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.besideRow i {
+  height: 48px;
+}
+
+.besideRow span {
+  display: block;
+  padding: 4px 0;
+  font-family: var(--s-mono);
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--s-ink);
+}
+
+.beside .besideRow button:disabled {
+  cursor: default;
+}
+
+.beside .besideRow button[aria-expanded='true'] span {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Light inside dark, so it shows on any thread. */
+.beside .besideRow button:focus-visible {
+  outline-offset: -2px;
+}
+
+.beside .besideRow button:focus-visible i {
+  box-shadow: inset 0 0 0 4px var(--s-white);
+}
+
+.besideMenu {
+  display: grid;
+  max-height: 224px;
+  margin-top: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--s-rule);
+  border-radius: 8px;
+  background: var(--s-white);
+}
+
+.beside .besideMenu button {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--s-ink-2);
+}
+
+.beside .besideMenu button:focus-visible {
+  outline-offset: -2px;
+}
+
+.besideMenu i {
+  height: 34px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.besideMenu strong {
+  font-family: var(--s-mono);
+  font-weight: 600;
+  color: var(--s-ink);
+}
+
+@media (hover: hover) {
+  .beside .besideMenu button:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
 .useButton {
   min-height: 38px;
   padding: 0 16px;
@@ -645,6 +767,11 @@
     flex: none;
     min-height: 40px;
     padding: 0 9px;
+  }
+
+  .beside {
+    grid-area: beside;
+    margin-top: 8px;
   }
 
   .useButton {
