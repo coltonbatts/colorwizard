@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "The page may call this app's own two commands and nothing else: no file system, shell or network access.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

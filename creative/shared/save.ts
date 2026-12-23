@@ -12,14 +12,19 @@ export async function zipFiles(files: FileMap): Promise<Uint8Array> {
 
 const TYPES: Record<string, string> = { svg: 'image/svg+xml', png: 'image/png', json: 'application/json', zip: 'application/zip', csv: 'text/csv', css: 'text/css', html: 'text/html' }
 
-/** Set by the desktop shell. Resolves to false when the person cancels the save panel. */
-type NativeSave = (name: string, body: Uint8Array) => Promise<boolean>
-let nativeSave: NativeSave | null = null
-export const useNativeSave = (save: NativeSave) => { nativeSave = save }
+/** Set by the desktop shell; a browser downloads and prints instead. */
+interface Desktop {
+  /** Asks where to save. False if the person canceled. */
+  save(name: string, body: Uint8Array): Promise<boolean>
+  /** Opens a printable page in the default browser: a web view cannot print a frame. */
+  page(html: string): Promise<void>
+}
+let desktop: Desktop | null = null
+export const setDesktop = (d: Desktop) => { desktop = d }
 
 export async function saveFile(name: string, body: string | Uint8Array): Promise<boolean> {
   const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : body
-  if (nativeSave) return nativeSave(name, bytes)
+  if (desktop) return desktop.save(name, bytes)
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: TYPES[name.split('.').pop()!] ?? 'application/octet-stream' }))
   const link = document.createElement('a')
   link.href = url
@@ -30,7 +35,8 @@ export async function saveFile(name: string, body: string | Uint8Array): Promise
 }
 
 /** Prints an HTML page from a hidden frame. */
-export function printHtml(html: string): void {
+export async function printHtml(html: string): Promise<void> {
+  if (desktop) return desktop.page(html)
   document.getElementById('print-frame')?.remove()
   const frame = document.createElement('iframe')
   frame.id = 'print-frame'

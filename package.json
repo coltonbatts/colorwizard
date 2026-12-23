@@ -40,6 +40,7 @@
     "test:engine": "vitest run lib/creative-engine",
     "test:creative": "vitest run -c creative/vitest.config.ts",
     "benchmark:engine": "vite-node -c vitest.config.ts creative/benchmark.ts",
+    "build:strata:app": "node creative/build.mjs strata && cd creative/desktop/strata && tauri build",
     "smoke:creative": "node creative/smoke.mjs",
     "experiments": "vite-node -c vitest.config.ts creative/experiments/run.ts"
   },

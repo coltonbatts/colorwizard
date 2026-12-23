@@ -1,0 +1,26 @@
+[package]
+name = "strata"
+version = "0.1.0"
+description = "Turns a picture into layers to cut and stack"
+edition = "2021"
+rust-version = "1.77.2"
+license = "UNLICENSED"
+publish = false
+
+# Its own workspace: nothing here shares a build with ColorWizard's src-tauri.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "=2.5.6", features = [] }
+
+[dependencies]
+tauri = { version = "=2.10.3", features = [] }
+tauri-plugin-dialog = "=2.6.0"
+
+# Rust 1.88 strips release libraries by default, and on macOS 27 the result will not load
+# ("mis-aligned LINKEDIT string pool"), so the build's own macros fail. Both places are needed.
+[profile.release]
+strip = "none"
+
+[profile.release.build-override]
+strip = "none"
