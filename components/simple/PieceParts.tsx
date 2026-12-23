@@ -145,7 +145,7 @@ export interface SecondAnswerProps {
 
 /**
  * The piece's own answer to a click. It gives only the short fit label, because the full sentence is
- * written for the closest thread in the catalog. A remembered choice is hers, so it is never rated.
+ * written for the closest thread in the catalog. A remembered choice is hers, so nothing is said about its color.
  */
 export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondAnswerProps) {
   const fit = kind === 'closest' ? describeThreadFit(thread.deltaE00, thread.colorConfidence) : null
@@ -155,7 +155,7 @@ export function SecondAnswer({ kind, thread, label, pressed, onChoose }: SecondA
       <span className={styles.secondKind}>{kind === 'closest' ? 'Closest in this piece' : 'Used nearby'}</span>
       <span className={styles.secondThread}>
         <span><strong>DMC {thread.number}</strong> {thread.name}{label && ` · ${label}`}</span>
-        {thread.colorConfidence === 'approximate' && <small> · approximate color</small>}
+        {fit && thread.colorConfidence === 'approximate' && <small> · approximate color</small>}
       </span>
       <span className={styles.secondFit}>
         {fit ? <><b>{fit.label}</b> <span className={styles.metric}>{formatCatalogDeltaE00(thread.deltaE00)}</span></> : 'Your choice for this color'}
@@ -294,15 +294,22 @@ export interface PieceChoiceProps {
 
 /** The second answer, Push, Beside and "Use in this piece", the same in both Match cards. */
 export function PieceChoice({ match, primary, shown, stale, onChoose }: PieceChoiceProps) {
-  const { closest, hasSpot, push, beside, onUse, ...use } = match
-  const second = closest && closest.number !== primary.number ? closest : null
+  const { closest, recalled, hasSpot, push, beside, onUse, ...use } = match
+  const answer = recalled?.thread ?? closest
+  const second = answer && answer.number !== primary.number ? answer : null
   const pressed = second?.number === shown.number
   // A phone has room for one: what was added while its thread is shown, otherwise the second answer if there is one.
   const added = use.used === null ? 'none' : use.used === shown.number || !second ? 'shown' : 'other'
   return (
     <div className={styles.choice} data-added={added}>
       {second && (
-        <SecondAnswer kind="closest" thread={second} pressed={pressed} onChoose={() => onChoose(pressed ? primary : second)} />
+        <SecondAnswer
+          kind={recalled ? 'nearby' : 'closest'}
+          thread={second}
+          label={recalled?.label}
+          pressed={pressed}
+          onChoose={() => onChoose(pressed ? primary : second)}
+        />
       )}
       <PushRow {...push} />
       <Beside shown={shown} stale={stale} {...beside} />

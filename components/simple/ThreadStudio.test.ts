@@ -9,7 +9,7 @@ import type { PieceMatchState } from './usePieceMatch'
 
 /** An empty piece and a clicked spot. */
 const noPieceMatch: PieceMatchState = {
-  closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  closest: null, recalled: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
   push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
   beside: { neighbors: [], all: [], fabric: null, onSwap: () => undefined },

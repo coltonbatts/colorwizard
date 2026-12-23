@@ -8,7 +8,7 @@ import type { PieceMatchState } from './usePieceMatch'
 
 /** An empty piece and a clicked spot. */
 const noPieceMatch: PieceMatchState = {
-  closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  closest: null, recalled: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
   push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
   beside: { neighbors: [], all: [], fabric: null, onSwap: () => undefined },
@@ -121,6 +121,15 @@ describe('ThreadCard markup', () => {
   it('gives a second answer only when it differs from the closest match', () => {
     expect(card({ pieceMatch: { ...noPieceMatch, closest: thread('304', 4) } })).toContain('Closest in this piece')
     expect(card({ pieceMatch: { ...noPieceMatch, closest: thread('3830', 1.2) } })).not.toContain('Closest in this piece')
+  })
+
+  it('offers what she used nearby in place of the closest in the piece, without switching to it', () => {
+    const out = card({ pieceMatch: { ...noPieceMatch, closest: thread('304', 4), recalled: { thread: thread('498', 9), label: 'hair flowers' } } })
+    expect(out).toContain('Used nearby')
+    expect(out).toMatch(/DMC 498<.*hair flowers.*Your choice for this color/)
+    expect(out).not.toContain('Closest in this piece')
+    expect(out).toContain('aria-label="Sampled #C45C3E, DMC 3830 #C45C3E"')
+    expect(out).not.toMatch(/class="[^"]*second[^"]*" aria-pressed="true"/)
   })
 
   it('reports a failed lookup instead of a thread', () => {

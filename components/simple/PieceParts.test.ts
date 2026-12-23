@@ -13,7 +13,7 @@ const shownThread = (number: string, deltaE00: number): ShownThread => ({
 
 /** An empty piece and a clicked spot. */
 const noPieceMatch: PieceMatchState = {
-  closest: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
+  closest: null, recalled: null, hasSpot: true, used: null, label: '', labels: [], canUndo: false,
   onLabel: () => undefined, onUse: () => undefined, onUndo: () => undefined,
   push: { available: [], pushed: false, onPush: () => undefined, onReset: () => undefined },
   beside: { neighbors: [], all: [], fabric: null, onSwap: () => undefined },
@@ -104,11 +104,11 @@ describe('SecondAnswer', () => {
   })
 
   it('does not rate a remembered choice', () => {
-    const html = render({ kind: 'nearby', label: 'hair flowers' })
+    const html = render({ kind: 'nearby', label: 'hair flowers', thread: { ...shownThread('304', 14), colorConfidence: 'approximate' } })
     expect(html).toContain('Used nearby')
     expect(html).toContain('hair flowers')
     expect(html).toContain('Your choice for this color')
-    expect(html).not.toMatch(/ΔE|in catalog|on screen/)
+    expect(html).not.toMatch(/ΔE|in catalog|on screen|approximate/)
   })
 
   it('says when the thread’s catalog color is approximate', () => {
@@ -163,6 +163,14 @@ describe('PieceChoice', () => {
     expect(render('304')).toContain('aria-pressed="false"')
     expect(render('304', shownThread('304', 4))).toContain('aria-pressed="true"')
   })
+
+  it('offers no other thread when what she used nearby is the closest match', () => {
+    const html = renderToStaticMarkup(createElement(PieceChoice, {
+      match: { ...noPieceMatch, closest: shownThread('304', 4), recalled: { thread: primary } }, primary, shown: primary, stale: false, onChoose: () => {},
+    }))
+    expect(html).not.toMatch(/Used nearby|Closest in this piece/)
+  })
+
   it('says whether what was just added is the thread shown, so a phone can bring the second answer back', () => {
     const added = (used: string | null) => renderToStaticMarkup(createElement(PieceChoice, {
       match: { ...noPieceMatch, closest: shownThread('304', 4), used }, primary, shown: primary, stale: false, onChoose: () => {},

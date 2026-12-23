@@ -842,6 +842,22 @@
   }
 }
 
+/* A narrow window used with a mouse needs a bar to drag. Touch screens keep the shorter row. */
+@media (max-width: 760px) and (pointer: fine) {
+  .besideMenu {
+    scrollbar-width: auto;
+  }
+
+  .besideMenu::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  .besideMenu::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: var(--s-ink-2);
+  }
+}
+
 @media (max-width: 380px) {
   .brushLabel {
     display: none;

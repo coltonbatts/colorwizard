@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { threadsByValue } from '@/lib/dmc/piece/list'
 import type { PieceThread } from '@/lib/dmc/piece/piece'
 import type { ShownThread } from './ThreadView'
@@ -30,6 +31,8 @@ export default function Beside({ shown, neighbors, all, fabric, stale, onSwap }:
   const swatchRef = useRef<HTMLButtonElement | null>(null)
   const panelRef = useRef<HTMLElement | null>(null)
   const menuId = useId()
+  // Where piece.module.css lays the menu out in one row.
+  const sideways = useMediaQuery('(max-width: 760px)')
 
   const inView = new Set([shown.number, ...neighbors.map((thread) => thread.number)])
   const others = threadsByValue({ threads: all.filter((thread) => !inView.has(thread.number)) })
@@ -145,7 +148,7 @@ export default function Beside({ shown, neighbors, all, fabric, stale, onSwap }:
         )}
       </div>
       {swapping && (
-        <div ref={menuRef} id={menuId} className={styles.besideMenu} role="menu" aria-label={`Swap DMC ${swapping.number} for`} onKeyDown={onMenuKey}>
+        <div ref={menuRef} id={menuId} className={styles.besideMenu} role="menu" aria-orientation={sideways ? 'horizontal' : undefined} aria-label={`Swap DMC ${swapping.number} for`} onKeyDown={onMenuKey}>
           {others.map((thread) => (
             <button
               key={thread.number}

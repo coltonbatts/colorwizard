@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { DMCThread } from '../types'
-import { besideThreads, closestInPiece, neighborThreads, swapNeighbor } from './nearby'
+import type { RGB } from './brush'
+import { besideThreads, closestInPiece, neighborThreads, RECALL_DELTA_E, recallChoice, swapNeighbor } from './nearby'
 import { emptyPiece, recordSpot, type Piece } from './piece'
 
 const catalog: DMCThread[] = JSON.parse(readFileSync(path.join(process.cwd(), 'public/data/dmc-floss.json'), 'utf8'))
@@ -106,5 +107,76 @@ describe('besideThreads', () => {
     const swaps = swapNeighbor(swapNeighbor({}, 'D', 'F'), 'B', 'F')
     expect(swaps).toEqual({ B: 'F' })
     expect(beside('X', swaps)).toEqual(['A', 'F', 'C', 'D'])
+  })
+})
+
+describe('recallChoice', () => {
+  const RED = '#A5192E'
+  const red = sample
+  const tall = { width: 1000, height: 2000 }
+  const at = { x: 0.5, y: 0.5 }
+  const asSampled = (rgb: RGB) => rgb
+  /** One choice each: the thread, where, for which picture color, and when. */
+  const chosen = (...choices: [number: string, x: number, y: number, hex: string, at?: number][]) => choices.reduce((piece, [number, x, y, hex, when = 0], i) => recordSpot(
+    piece,
+    { number, name: `Thread ${number}`, hex: '#808080', colorConfidence: 'measured' },
+    { id: `${i}`, x, y, hex, label: `label ${i}`, at: when },
+  ), emptyPiece('key', 'Poppies', 0))
+  const recalled = (piece: Piece, rgb = red, size = tall, correct = asSampled) => recallChoice(piece, rgb, at, size, correct)?.thread.number
+
+  it('offers the same color up to 8% of the long side away, both ways', () => {
+    expect(recalled(chosen(['304', 0.5, 0.57, RED]))).toBe('304')
+    expect(recalled(chosen(['304', 0.5, 0.59, RED]))).toBeUndefined()
+    expect(recalled(chosen(['304', 0.64, 0.5, RED]))).toBe('304')
+    expect(recalled(chosen(['304', 0.68, 0.5, RED]))).toBeUndefined()
+  })
+
+  it('counts a spot exactly at the limit, on either side', () => {
+    for (const y of [0.42, 0.58]) expect(recalled(chosen(['304', 0.5, y, RED]))).toBe('304')
+    for (const x of [0.34, 0.66]) expect(recalled(chosen(['304', x, 0.5, RED]))).toBe('304')
+  })
+
+  it('leaves out a color more than 12 ΔE00 away, even at the same spot', () => {
+    // Grays, where a step in lightness is the whole difference.
+    const gray = (value: number) => ({ r: value, g: value, b: value })
+    const piece = chosen(['415', 0.5, 0.5, '#808080'])
+    const found = (value: number) => recallChoice(piece, gray(value), at, tall, asSampled)
+    const near = Array.from({ length: 128 }, (_, i) => 128 + i).filter((value) => found(value))
+    const last = near[near.length - 1]
+    expect(near).toHaveLength(last - 127)
+    expect(found(last)!.deltaE00).toBeLessThanOrEqual(RECALL_DELTA_E)
+    expect(found(last)!.deltaE00).toBeGreaterThan(RECALL_DELTA_E - 1.5)
+    expect(recalled(chosen(['3810', 0.5, 0.5, '#3B7C86']))).toBeUndefined()
+  })
+
+  it('prefers the nearest color, then the nearest spot, then the newest', () => {
+    expect(recalled(chosen(['near', 0.5, 0.5, '#B02A3C'], ['same', 0.5, 0.56, RED]))).toBe('same')
+    expect(recalled(chosen(['far', 0.5, 0.56, RED, 9], ['close', 0.5, 0.52, RED, 1]))).toBe('close')
+    expect(recalled(chosen(['new', 0.5, 0.52, RED, 9], ['old', 0.5, 0.52, RED, 1]))).toBe('new')
+    expect(recalled(chosen(['old', 0.5, 0.52, RED, 1], ['new', 0.5, 0.52, RED, 9]))).toBe('new')
+  })
+
+  it('gives the spot it was chosen for, with its label', () => {
+    const piece = chosen(['304', 0.5, 0.9, RED], ['304', 0.5, 0.51, RED])
+    expect(recallChoice(piece, red, at, tall, asSampled)).toMatchObject({ thread: { number: '304' }, spot: { label: 'label 1' }, deltaE00: 0 })
+  })
+
+  it('corrects the stored colors before comparing', () => {
+    const swapRedAndBlue = ({ r, g, b }: RGB) => ({ r: b, g, b: r })
+    const piece = chosen(['304', 0.5, 0.5, RED], ['798', 0.5, 0.5, '#2E19A5'])
+    expect(recalled(piece)).toBe('304')
+    expect(recalled(piece, red, tall, swapRedAndBlue)).toBe('798')
+  })
+
+  it('gives the same answer at 1597 × 2000 and 799 × 1000', () => {
+    for (const [x, y, number] of [[0.59, 0.5, '304'], [0.61, 0.5, undefined], [0.5, 0.57, '304'], [0.5, 0.59, undefined]] as const) {
+      const piece = chosen(['304', x, y, RED])
+      expect(recalled(piece, red, { width: 1597, height: 2000 })).toBe(number)
+      expect(recalled(piece, red, { width: 799, height: 1000 })).toBe(number)
+    }
+  })
+
+  it('has nothing to offer from an empty piece', () => {
+    expect(recallChoice(chosen(), red, at, tall, asSampled)).toBeNull()
   })
 })

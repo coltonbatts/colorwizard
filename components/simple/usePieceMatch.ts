@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react'
 import { hexToRgb } from '@/lib/color/conversions'
 import { FABRIC_TARGET } from '@/lib/dmc/piece/correction'
-import { besideThreads, closestInPiece, swapNeighbor } from '@/lib/dmc/piece/nearby'
+import { besideThreads, closestInPiece, recallChoice, swapNeighbor } from '@/lib/dmc/piece/nearby'
 import { PUSH_DIRECTIONS, pushThread } from '@/lib/dmc/piece/push'
 import { hasChoice, pieceLabels } from '@/lib/dmc/piece/piece'
 import { rankDmcThreadsByDeltaE } from '@/lib/dmc/match'
@@ -18,6 +18,8 @@ import type { ShownThread } from './ThreadView'
 export interface PieceMatchState {
   /** The closest thread already in the piece. */
   closest: ShownThread | null
+  /** What she chose for a color like this one near this spot. It takes the place of `closest`. */
+  recalled: { thread: ShownThread; label?: string } | null
   /** A typed or saved color has no spot, so it can't be recorded. */
   hasSpot: boolean
   /** The number just recorded for this sample, while it is still in the piece. */
@@ -58,6 +60,23 @@ interface ChosenThread {
 /** The same color opened again is a new sample, so it starts over. */
 export function chosenFor(chosen: ChosenThread | null, sample: object | null, hex: string | null): ChosenThread | null {
   return chosen && chosen.sample === sample && chosen.hex === hex ? chosen : null
+}
+
+/**
+ * Her earlier choice for the clicked color near the clicked spot. None until the match for this color
+ * arrives, so the thread beside it and the choice are always answers to the same click.
+ */
+export function recalledFor(
+  { piece, spot, size, correct }: Pick<PieceMatchBindings, 'piece' | 'spot' | 'size' | 'correct'>,
+  hex: string | null,
+  latestHex: string | null,
+  catalog: readonly DMCThread[] | null,
+): PieceMatchState['recalled'] {
+  const rgb = hex !== null && hex === latestHex ? hexToRgb(hex) : null
+  const choice = rgb && piece && spot && size ? recallChoice(piece, rgb, spot, size, correct) : null
+  const thread = choice && catalog?.find(({ number }) => number === choice.thread.number)
+  // How far the thread is from this color, for when she shows it.
+  return rgb && thread ? { thread: rankDmcThreadsByDeltaE(rgb, [thread])[0], label: choice.spot.label } : null
 }
 
 export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }: PieceMatchInput) {
@@ -101,6 +120,7 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
   const usedNumber = spot && used?.spot === spot && piece && hasChoice(piece, used.number, spot) ? used.number : null
   const state: PieceMatchState = {
     closest,
+    recalled: recalledFor(match, hex, latestHex, catalog),
     hasSpot: spot !== null,
     used: usedNumber,
     label: spot && typed?.spot === spot ? typed.text : '',
