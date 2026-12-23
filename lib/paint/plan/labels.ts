@@ -13,6 +13,7 @@
  * Coordinates are in pixels of the pile map; a pixel (x, y) covers [x, x+1) x [y, y+1), and a
  * label's (x, y) is the pixel it is centered on (draw it at x + 0.5, y + 0.5).
  */
+import { distanceToOtherLabels } from '../../creative-engine/distance'
 
 export interface LabelOptions {
     /** Badge radius, in pixels of the pile map */
@@ -41,62 +42,9 @@ export interface LabelPlacement {
 
 export const DEFAULT_MIN_PURITY = 0.6
 export const DEFAULT_SURROUND = 1.4
-const FAR = 1e9
+/** Distance to the nearest pixel of another pile (exact, from the shared engine). */
+export const distanceToOtherPiles = distanceToOtherLabels
 
-/** One dimension of the squared Euclidean distance transform (Felzenszwalb and Huttenlocher). */
-function edt1d(f: Float64Array, n: number, out: Float64Array, v: Int32Array, z: Float64Array): void {
-    let k = 0
-    v[0] = 0
-    z[0] = -1e20
-    z[1] = 1e20
-    for (let q = 1; q < n; q++) {
-        let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])
-        while (s <= z[k]) {
-            k--
-            s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k])
-        }
-        k++
-        v[k] = q
-        z[k] = s
-        z[k + 1] = 1e20
-    }
-    k = 0
-    for (let q = 0; q < n; q++) {
-        while (z[k + 1] < q) k++
-        out[q] = (q - v[k]) * (q - v[k]) + f[v[k]]
-    }
-}
-
-/**
- * For every pixel of `pile` (the pile map), the distance to the nearest pixel that is not
- * pile `id`; the outside of the picture counts as not pile `id`. 0 for pixels of other piles.
- */
-export function distanceToOtherPiles(pile: Uint8Array, width: number, height: number, id: number): Float32Array {
-    const w = width + 2
-    const h = height + 2
-    const grid = new Float64Array(w * h)
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (pile[y * width + x] === id) grid[(y + 1) * w + x + 1] = FAR
-
-    const n = Math.max(w, h)
-    const line = new Float64Array(n)
-    const out = new Float64Array(n)
-    const v = new Int32Array(n)
-    const z = new Float64Array(n + 1)
-    for (let x = 0; x < w; x++) {
-        for (let y = 0; y < h; y++) line[y] = grid[y * w + x]
-        edt1d(line, h, out, v, z)
-        for (let y = 0; y < h; y++) grid[y * w + x] = out[y]
-    }
-    for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) line[x] = grid[y * w + x]
-        edt1d(line, w, out, v, z)
-        for (let x = 0; x < w; x++) grid[y * w + x] = out[x]
-    }
-
-    const dist = new Float32Array(width * height)
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) dist[y * width + x] = pile[y * width + x] === id ? Math.sqrt(grid[(y + 1) * w + x + 1]) : 0
-    return dist
-}
 
 /** Half-width of each row of the disc of radius `rad`: pixels whose centers are within `rad` of the center. */
 function discSpans(rad: number): { half: number[]; size: number } {

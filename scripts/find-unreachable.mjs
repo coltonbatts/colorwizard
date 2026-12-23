@@ -74,6 +74,9 @@ const ROUTE_ENTRY_BASENAMES = new Set([
   'route',
 ])
 
+/** The creative tools are separate Vite apps that share lib/; each one starts at its main.tsx. */
+const CREATIVE_APPS_DIR = join('creative', 'apps')
+
 /** Root-level files Next.js loads by convention, outside the app/ directory. */
 const CONVENTION_ROOTS = [
   'middleware.ts',
@@ -311,6 +314,7 @@ function collectRoots() {
       if (ROUTE_ENTRY_BASENAMES.has(stem)) roots.push(abs)
     }
   }
+  for (const abs of walk(join(REPO_ROOT, CREATIVE_APPS_DIR))) if (basename(abs) === 'main.tsx') roots.push(abs)
   for (const name of CONVENTION_ROOTS) {
     const abs = join(REPO_ROOT, name)
     if (existsSync(abs)) roots.push(abs)

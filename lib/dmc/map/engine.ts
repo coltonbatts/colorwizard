@@ -11,6 +11,7 @@
  *   the slider reuses the exact same stable palette instantaneously.
  */
 
+import { srgb8ToLab65, writeLab65 } from '@/lib/creative-engine/color'
 import { rgbToHex } from '@/lib/paint/plan/color'
 import { ciede2000 } from '@/lib/paint/plan/deltaE'
 import { buildHistogram, coarsenHistogram, type Histogram } from '@/lib/paint/plan/histogram'
@@ -66,36 +67,8 @@ const FIDELITY_CONFIGS: Record<ThreadMapFidelity, FidelityConfig> = {
   },
 }
 
-/* ---------- Fast, zero-allocation sRGB (0..255) -> CIELAB (D65) ---------- */
-
-const SRGB_TO_LIN = new Float64Array(256)
-for (let i = 0; i < 256; i++) {
-  const c = i / 255
-  SRGB_TO_LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
-}
-
-const LAB_EPSILON = 216 / 24389
-const LAB_KAPPA = 24389 / 27
-const INV_D65_X = 1 / 0.9504559270516716
-const INV_D65_Z = 1 / 1.0890577507598784
-
-function labF(t: number): number {
-  return t > LAB_EPSILON ? Math.cbrt(t) : (LAB_KAPPA * t + 16) / 116
-}
-
-/** Converts 8-bit sRGB directly into CIELAB D65 `[L, a, b]` (matches culori `lab65`). */
-export function srgb8ToLab65(r: number, g: number, b: number): [number, number, number] {
-  const lr = SRGB_TO_LIN[r]
-  const lg = SRGB_TO_LIN[g]
-  const lb = SRGB_TO_LIN[b]
-  const x = (0.4123907992659595 * lr + 0.357584339383878 * lg + 0.1804807884018343 * lb) * INV_D65_X
-  const y = 0.21263900587151036 * lr + 0.715168678767756 * lg + 0.07219231536073371 * lb
-  const z = (0.01933081871559185 * lr + 0.11919477979462599 * lg + 0.9505321522496607 * lb) * INV_D65_Z
-  const fx = labF(x)
-  const fy = labF(y)
-  const fz = labF(z)
-  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)]
-}
+/** Converts 8-bit sRGB directly into CIELAB D65 `[L, a, b]` (shared engine). */
+export { srgb8ToLab65 }
 
 type LabTuple = [number, number, number]
 
@@ -113,15 +86,7 @@ function getThreadLab(thread: DMCThread): LabTuple {
 function computeHistogramLab(hist: Histogram): Float64Array {
   const labs = new Float64Array(hist.size * 3)
   for (let i = 0; i < hist.size; i++) {
-    const lr = SRGB_TO_LIN[hist.rgb[i * 3]]
-    const lg = SRGB_TO_LIN[hist.rgb[i * 3 + 1]]
-    const lb = SRGB_TO_LIN[hist.rgb[i * 3 + 2]]
-    const fx = labF((0.4123907992659595 * lr + 0.357584339383878 * lg + 0.1804807884018343 * lb) * INV_D65_X)
-    const fy = labF(0.21263900587151036 * lr + 0.715168678767756 * lg + 0.07219231536073371 * lb)
-    const fz = labF((0.01933081871559185 * lr + 0.11919477979462599 * lg + 0.9505321522496607 * lb) * INV_D65_Z)
-    labs[i * 3] = 116 * fy - 16
-    labs[i * 3 + 1] = 500 * (fx - fy)
-    labs[i * 3 + 2] = 200 * (fy - fz)
+    writeLab65(labs, i * 3, hist.rgb[i * 3], hist.rgb[i * 3 + 1], hist.rgb[i * 3 + 2])
   }
   return labs
 }
