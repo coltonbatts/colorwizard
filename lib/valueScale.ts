@@ -1,4 +1,4 @@
-import { luminanceToValue01, value01ToLuminance, value01ToGrayByte } from './creative-engine/color';
+import { luminanceToValue01, value01ToLuminance, value01ToGrayByte } from './creative-engine/lightness';
 
 /** Luminance, L* and painter's value conversions live in the shared engine. */
 export {
@@ -11,7 +11,7 @@ export {
     value01ToLuminance,
     getPerceptualValue,
     value01ToGrayByte,
-} from './creative-engine/color';
+} from './creative-engine/lightness';
 
 export interface ValueStep {
     index: number; // 0..N-1

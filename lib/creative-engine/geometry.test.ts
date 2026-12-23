@@ -6,7 +6,7 @@ import { arcPolylineLength, CONTOUR_PROFILES, extractLabelGeometry, slotLoopsToS
 import { comparePictures } from './compare'
 import { formatLength, toMm } from './physical'
 import { findCrossings, flattenLoops, signedArea } from './polygon'
-import { seededRandom } from './random'
+import { seededRandom } from '../paint/plan/rng'
 import { connectedRegions } from './regions'
 import { escapeXml, markCenters, registrationMarks, svgDocument } from './svg'
 import { homographyFromQuads, IDENTITY, invert, isConvexQuad, multiply, similarity, transformPoint, warp, type Quad } from './transform'

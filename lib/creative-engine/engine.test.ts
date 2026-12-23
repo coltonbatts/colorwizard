@@ -9,9 +9,7 @@ import { NO_THREAD } from '../dmc/map/types'
 import * as planColor from '../paint/plan/color'
 import * as planDelta from '../paint/plan/deltaE'
 import * as planHistogram from '../paint/plan/histogram'
-import * as planKmeans from '../paint/plan/kmeans'
 import * as planLabels from '../paint/plan/labels'
-import * as planRng from '../paint/plan/rng'
 import * as planSelect from '../paint/plan/select'
 import * as processStages from '../paint/process/stages'
 import * as valueScale from '../valueScale'
@@ -23,10 +21,9 @@ import { distanceToOtherLabels, thinSpots } from './distance'
 import { bandsFromThresholds, bandThresholds, blurMasked, valueBands, valueMap } from './field'
 import * as field from './field'
 import * as histogram from './histogram'
-import { kmeans } from './kmeans'
 import { selectMedoids } from './medoids'
 import { assignPixels, fitPalette, labelError, matchHistogram, mergeHistograms, paintLabels, paletteColor, parseHex } from './palette'
-import { seededRandom } from './random'
+import { seededRandom } from '../paint/plan/rng'
 import { downscale, encodeLinear, fitWithin, opaqueMask } from './raster'
 import { connectedRegions, countNestedPieces } from './regions'
 import { summarize, summarizeWeighted } from './stats'
@@ -67,8 +64,6 @@ describe('ColorWizard uses the engine, not a second copy', () => {
     expect(planDelta.ciede2000).toBe(ciede2000)
     expect(planHistogram.buildHistogram).toBe(histogram.buildHistogram)
     expect(planHistogram.coarsenHistogram).toBe(histogram.coarsenHistogram)
-    expect(planKmeans.kmeans).toBe(kmeans)
-    expect(planRng.seededRandom).toBe(seededRandom)
     expect(planSelect.selectPiles).toBe(selectMedoids)
     expect(planLabels.distanceToOtherPiles).toBe(distanceToOtherLabels)
     expect(processStages.valueMap).toBe(field.valueMap)

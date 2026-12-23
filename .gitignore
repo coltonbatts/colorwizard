@@ -43,3 +43,5 @@ STRIPE_LIVE_KEYS.md
 
 # creative tools (Vite builds)
 /creative/dist/
+/creative/desktop/*/target/
+/creative/desktop/*/gen/
