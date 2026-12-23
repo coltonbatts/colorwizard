@@ -988,8 +988,527 @@ async function sectionsFlow(name, options) {
   } finally { await context.close() }
 }
 
+// This piece: the threads chosen for one picture. A 1000 px picture of flat blocks and one block of noise, drawn here.
+const piecesKey = 'colorwizard-pieces-v1'
+const piecePath = path.join(artifacts, 'piece.png')
+const pieceCopyPath = path.join(artifacts, 'piece-copy.png')
+const GROUND = [700, 520], BLACK = [775, 200], RED = [120, 470], RED_NEAR = [160, 490], RED_FAR = [400, 470], BLUE_NEAR = [120, 540], NOISE = [300, 200]
+const PATCHES = ['#C2461B', '#3B7C86', '#6F8F4A', '#D9A441', '#7D4C7F', '#F0B8A8', '#8B8B86']
+// Above the zoom buttons, which cover the bottom of the picture on a small phone.
+const patchAt = index => [80 + index * 130, 730]
+{
+  const size = 1000
+  const data = Buffer.alloc(size * size * 3)
+  const fill = (x0, y0, x1, y1, colorAt) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data.writeUIntBE(colorAt(), (y * size + x) * 3, 3)
+  }
+  const flat = hex => () => parseInt(hex.slice(1), 16)
+  let seed = 1
+  const noise = () => (seed = (seed * 48271) % 2147483647) % 0x1000000
+  fill(0, 0, size, size, flat('#F2ECE7'))
+  fill(600, 50, 950, 350, flat('#161B13'))
+  fill(50, 50, 550, 350, noise)
+  fill(50, 400, 450, 515, flat('#A34628'))
+  fill(50, 515, 450, 640, flat('#2F6F9F'))
+  PATCHES.forEach((hex, index) => fill(20 + index * 130, 690, 140 + index * 130, 880, flat(hex)))
+  const picture = () => sharp(data, { raw: { width: size, height: size, channels: 3 } })
+  await picture().png().toFile(piecePath)
+  // The same pixels in a different file, as if the picture had been exported again.
+  await picture().png({ compressionLevel: 1 }).toFile(pieceCopyPath)
+}
+
+/** One page of the Thread tool with the piece picture, and the ways to use it by picture pixel. */
+async function piecePage(options, acceptDownloads = false) {
+  const context = await browser.newContext({ ...options, acceptDownloads })
+  const page = await context.newPage()
+  const issues = watch(page)
+  const touch = !!options.hasTouch
+  const button = name => page.getByRole('button', { name, exact: true })
+  const press = target => tap(page, typeof target === 'string' ? button(target) : target, touch)
+  const compare = page.getByRole('img', { name: /^(Sampled|Corrected) #/ })
+  let lastHit = 0
+  const app = {
+    context, page, issues, touch, button, press,
+    nearby: page.getByRole('button', { name: /^Used nearby/ }),
+    closest: page.getByRole('button', { name: /^Closest in this piece/ }),
+    beside: page.getByRole('group', { name: 'Beside', exact: true }),
+    async open(file = piecePath) {
+      await openIn(page, 'Thread', file)
+      await canvas(page).waitFor({ state: 'visible' })
+      await page.getByRole('group', { name: 'Brush', exact: true }).waitFor()
+    },
+    /** Another picture, in the tool that is open. */
+    async replace(file) {
+      await page.setInputFiles('input[type=file][accept="image/*"]', file)
+      await compare.waitFor({ state: 'detached' })
+    },
+    /** The picture's corner and scale on the page while all of it is in view. The stage keeps 12 or 24 px around it. */
+    async fitted() {
+      // Changing tool on a phone resizes the stage over a few frames.
+      let box = null
+      for (let next = await canvas(page).boundingBox(); JSON.stringify(next) !== JSON.stringify(box); next = await canvas(page).boundingBox()) {
+        box = next
+        await page.waitForTimeout(60)
+      }
+      const width = Math.floor(box.width), height = Math.floor(box.height), padding = width < 600 ? 12 : 24
+      const scale = Math.min(width - padding * 2, height - padding * 2) / 1000
+      return { left: box.x + (width - 1000 * scale) / 2, top: box.y + (height - 1000 * scale) / 2, scale }
+    },
+    async place([x, y]) {
+      const { left, top, scale } = await app.fitted()
+      return { x: left + (x + .5) * scale, y: top + (y + .5) * scale }
+    },
+    async hitAt({ x, y }) {
+      // Two quick taps in one place are a zoom.
+      await page.waitForTimeout(Math.max(0, lastHit + 340 - Date.now()))
+      if (touch) await page.touchscreen.tap(x, y)
+      else await page.mouse.click(x, y)
+      lastHit = Date.now()
+    },
+    hit: async pixel => app.hitAt(await app.place(pixel)),
+    /** Clicks a pixel and waits for the match for its color. */
+    async sample(pixel, label) {
+      await app.hit(pixel)
+      return app.settled(label)
+    },
+    /** The color and thread on the card, once the match belongs to that color. */
+    async settled(label) {
+      await page.waitForFunction(label => {
+        const image = [...document.querySelectorAll('[role="img"]')].find(element => /^(Sampled|Corrected) #/.test(element.getAttribute('aria-label') ?? ''))
+        return image?.getAttribute('aria-label').startsWith(label) && image.closest('[aria-busy]')?.getAttribute('aria-busy') === 'false'
+      }, label)
+      const [, kind, hex, number] = (await compare.getAttribute('aria-label')).match(/^(\w+) (#\w{6}), DMC (\S+)/)
+      return { kind, hex, number }
+    },
+    shown: async () => (await compare.getAttribute('aria-label')).match(/DMC (\S+)/)[1],
+    /** Until `read` gives what is expected: React may still be drawing the last press. */
+    async becomes(read, expected, message) {
+      let value
+      for (let tries = 0; tries < 40; tries++) {
+        value = await read()
+        if (JSON.stringify(value) === JSON.stringify(expected)) return
+        await page.waitForTimeout(50)
+      }
+      assert.deepEqual(value, expected, message)
+    },
+    pieces: () => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{"pieces":[]}').pieces, piecesKey),
+    threads: async () => (await app.pieces())[0]?.threads.map(thread => [thread.number, thread.spots.length]) ?? [],
+    neighbors: () => app.beside.locator('[class*="besideRow"] span').allInnerTexts(),
+    async showCorrection() {
+      const toggle = page.getByRole('button', { name: /^(Correct colors|Corrected)$/ })
+      if (await toggle.getAttribute('aria-expanded') === 'false') await press(toggle)
+    },
+    async correct() {
+      await app.showCorrection()
+      await press('Tap fabric')
+      await app.hit(GROUND)
+      await app.becomes(async () => (await app.pieces())[0]?.correction, { fabric: '#F2ECE7', black: null })
+      await press('Tap black')
+      await app.hit(BLACK)
+      await app.becomes(async () => (await app.pieces())[0].correction, { fabric: '#F2ECE7', black: '#161B13' })
+    },
+    async record(label) {
+      if (label) await page.getByRole('textbox', { name: 'Label (optional)', exact: true }).fill(label)
+      await press('Use in this piece')
+      await page.getByText(/^DMC \S+ added to this piece\.$/).waitFor()
+    },
+  }
+  await page.goto(origin, { waitUntil: 'networkidle' })
+  return app
+}
+
+/** Runs one page's checks, and keeps a picture of it if they fail. */
+async function pieceRun(name, options, checks, acceptDownloads) {
+  const app = await piecePage(options, acceptDownloads)
+  try {
+    const details = await checks(app)
+    assert.deepEqual(app.issues, [], 'Browser console failures')
+    console.log(`${name}: passed`)
+    results.push({ name, status: 'passed', touch: app.touch, ...details })
+  } catch (error) {
+    results.push({ name, status: 'failed', error: error.message, consoleIssues: app.issues, body: (await app.page.locator('body').innerText().catch(() => '')).slice(0, 3000) })
+    await app.page.screenshot({ path: path.join(artifacts, `${name}-failure.png`) }).catch(() => {})
+    throw error
+  } finally { await app.context.close() }
+}
+
+async function pinchOpen(page, { x, y }) {
+  const cdp = await page.context().newCDPSession(page)
+  const fingers = apart => [{ id: 1, x: x - apart, y }, { id: 2, x: x + apart, y }]
+  for (let round = 0; round < 2; round++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(20) })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(90) })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  await cdp.detach()
+}
+
+/** Stitch reads the same color at any zoom. Fine, which doesn't, shows that the noise would tell. */
+const pieceZoomFlow = (name, options) => pieceRun(`${name}-piece-zoom`, options, async app => {
+  const { page, touch } = app
+  await app.open()
+  assert.equal(await app.button('Stitch').getAttribute('aria-pressed'), 'true', 'Stitch is not the default')
+  // A whole screen position in the middle of a picture pixel, so rounding can't move either click to the next one.
+  const { left, top, scale } = await app.fitted()
+  const middle = (from, corner) => {
+    const positions = Array.from({ length: 40 }, (_, index) => Math.round(corner + from * scale) + index)
+    return positions.find(position => Math.abs(((position - corner) / scale) % 1 - .5) < .15)
+  }
+  const at = { x: middle(NOISE[0], left), y: middle(NOISE[1], top) }
+  const read = async () => { await app.hitAt(at); return app.settled('Sampled #') }
+  const zoom = async () => {
+    if (touch) await pinchOpen(page, at)
+    else { await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, -1400) }
+    await page.waitForFunction(() => parseInt(document.querySelector('[title="Fit to window (0)"]')?.textContent) >= 400)
+  }
+  const fit = async () => {
+    await app.press(page.getByTitle('Fit to window (0)'))
+    await page.waitForFunction(() => document.querySelector('[title="Fit to window (0)"]')?.textContent.trim() === 'Fit')
+  }
+  const readings = {}
+  for (const brush of ['Stitch', 'Fine']) {
+    await app.press(brush)
+    await app.sample(BLACK, 'Sampled #161B13')
+    const whole = await read()
+    await zoom()
+    // Another color in between, so the second reading can't be the first one still on screen.
+    await app.hitAt({ x: at.x + 60, y: at.y })
+    await page.waitForFunction(hex => !document.querySelector('[role="img"][aria-label^="Sampled #"]').getAttribute('aria-label').includes(hex), whole.hex)
+    await app.hitAt(at)
+    if (brush === 'Stitch') await app.settled(`Sampled ${whole.hex}`)
+    await page.waitForTimeout(250)
+    readings[brush] = [whole.hex, (await app.settled('Sampled #')).hex]
+    await fit()
+  }
+  assert.equal(readings.Stitch[0], readings.Stitch[1], 'Zooming changed what Stitch reads')
+  assert.notEqual(readings.Fine[0], readings.Fine[1], 'The noise can’t show a change of size')
+  return { readings }
+})
+
+/** Correct, push, record, find again, list, reopen, continue on a copy, remove. */
+const pieceFlow = (name, options) => pieceRun(`${name}-piece`, options, async app => {
+  const { page, touch, press, button } = app
+  const tool = label => page.getByRole('group', { name: 'Tool', exact: true }).getByRole('button', { name: label, exact: true })
+  const strip = page.getByRole('region', { name: 'This piece', exact: true })
+  const correction = async () => (await app.pieces())[0]?.correction ?? null
+  await app.open()
+  const box = await canvas(page).boundingBox()
+  const still = async () => assert.deepEqual(await canvas(page).boundingBox(), box, 'The picture moved')
+
+  // An armed tap doesn't outlive the tool or the picture it was for.
+  assert.notEqual((await app.sample(BLACK, 'Sampled #161B13')).number, '310', 'The black block matches 310 before the correction')
+  await app.showCorrection()
+  await press('Tap fabric')
+  await press(tool('Paint'))
+  await press(tool('Thread'))
+  await app.sample(GROUND, 'Sampled #F2ECE7')
+  assert.equal(await correction(), null, 'A fabric tap outlived the tool')
+  await app.showCorrection()
+  await press('Tap fabric')
+  await app.replace(pieceCopyPath)
+  await app.sample(GROUND, 'Sampled #F2ECE7')
+  assert.deepEqual(await app.pieces(), [], 'A fabric tap outlived the picture')
+  await app.replace(piecePath)
+  await app.showCorrection()
+  await press('Tap fabric')
+  await app.hit(GROUND)
+  await app.becomes(correction, { fabric: '#F2ECE7', black: null })
+  await press('Tap black')
+  await press(tool('Paint'))
+  await press(tool('Thread'))
+  await app.sample(BLACK, 'Corrected #')
+  assert.deepEqual(await correction(), { fabric: '#F2ECE7', black: null }, 'A black tap outlived the tool')
+  await app.correct()
+  assert.equal((await app.sample(BLACK, 'Corrected #')).number, '310')
+  await still()
+
+  // Push twice, record, undo, record again with a label.
+  const first = await app.sample(RED, 'Corrected #')
+  assert.notEqual(first.hex, '#A34628')
+  const pushes = [first.number]
+  for (const direction of ['Darker', 'Cooler']) {
+    await press(direction)
+    await page.waitForFunction(number => !document.querySelector('[role="img"][aria-label^="Corrected #"]').getAttribute('aria-label').includes(`DMC ${number} `), pushes.at(-1))
+    pushes.push(await app.shown())
+    assert.equal((await app.settled('Corrected #')).hex, first.hex, 'A push changed the sampled color')
+    await still()
+  }
+  const hers = pushes.at(-1)
+  assert.equal(new Set(pushes).size, 3)
+  await app.record()
+  assert.deepEqual(await app.threads(), [[hers, 1]])
+  await press('Undo')
+  await app.becomes(app.threads, [], 'Undo left the choice')
+  await app.record('hair')
+  await strip.getByRole('heading', { name: 'This piece (1)' }).waitFor()
+  const [{ threads: [stored] }] = await app.pieces()
+  assert.equal(stored.number, hers)
+  assert.equal(stored.spots[0].hex, '#A34628', 'The corrected color was recorded')
+  assert.equal(stored.spots[0].label, 'hair')
+  assert.ok(Math.abs(stored.spots[0].x - .12) < .005 && Math.abs(stored.spots[0].y - .47) < .005, 'The spot is in the wrong place')
+  await still()
+
+  // Offered close by, not far away, and never for another color, even while its match loads.
+  await app.sample(RED_NEAR, `Corrected ${first.hex}`)
+  await app.becomes(app.shown, first.number, 'A new click kept the push')
+  assert.equal(await button('Back to closest').count(), 0)
+  assert.match(await app.nearby.innerText(), new RegExp(`DMC ${hers}\\b[^]*hair[^]*Your choice for this color`))
+  await page.screenshot({ path: path.join(artifacts, `${name}-piece-nearby.png`) })
+  await page.evaluate(red => {
+    window.seen = []
+    const look = () => {
+      const label = document.querySelector('[role="img"][aria-label^="Corrected #"]')?.getAttribute('aria-label')
+      const row = [...document.querySelectorAll('button')].find(element => element.textContent.startsWith('Used nearby'))
+      if (label && !label.includes(red)) window.seen.push(!row ? 'gone' : row.getAttribute('aria-disabled') === 'true' ? 'held' : 'offered')
+    }
+    window.looking = new MutationObserver(look)
+    window.looking.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true })
+  }, first.hex)
+  await app.hit(BLUE_NEAR)
+  await app.nearby.waitFor({ state: 'detached' })
+  const loading = await page.evaluate(() => { window.looking.disconnect(); return [...new Set(window.seen)] })
+  assert.ok(loading.includes('held') && !loading.includes('offered'), `While the match loaded, the earlier choice was ${loading}`)
+  await app.closest.waitFor()
+  await app.sample(RED_FAR, `Corrected ${first.hex}`)
+  await app.closest.waitFor()
+  assert.equal(await app.nearby.count(), 0, 'Offered far from where it was used')
+  await still()
+
+  // Thread saves the color it matched; Paint gets the one in the picture.
+  const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{"colors":[]}').colors, savedKey)
+  const save = button(touch ? 'Save' : 'Add to tray')
+  await page.waitForFunction(label => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === label && !b.disabled), touch ? 'Save' : 'Add to tray')
+  await press(save)
+  await app.becomes(async () => (await saved()).map(color => color.hex), [first.hex])
+  await press('Mix this in paint →')
+  const { entry } = await saveAndRead(page, touch, '#A34628')
+  assert.equal(entry.attachments.thread, undefined)
+  assert.equal((await saved()).length, 2)
+  await press(tool('Thread'))
+
+  // The list, and rings on the picture. The sample's own circle is out of the way, on the far red.
+  const ring = async () => {
+    const { x, y } = await app.place(RED)
+    return page.evaluate(([x, y]) => {
+      const stage = document.querySelector('canvas[aria-label^="Your picture."]')
+      const box = stage.getBoundingClientRect(), ratio = stage.width / box.width
+      const at = (dx, dy) => [...stage.getContext('2d').getImageData(Math.round((x + dx - box.x) * ratio), Math.round((y + dy - box.y) * ratio), 1, 1).data].slice(0, 3).every(value => value > 200)
+      // The ring is 10 px out; a pixel either way is rounding.
+      return [1, -1, 0].map(side => [9, 10, 11].some(out => at(out * side, 0)))
+    }, [x, y])
+  }
+  await app.settled('Corrected #')
+  await press('See all')
+  await page.getByRole('heading', { name: 'This piece (1)', level: 2 }).waitFor()
+  await page.getByRole('button', { name: '1 spot', exact: true }).waitFor()
+  await page.getByText('hair', { exact: true }).first().waitFor()
+  assert.deepEqual(await ring(), [false, false, false])
+  await press(`Show on picture, DMC ${hers}`)
+  await app.becomes(ring, [true, true, false], 'No ring on the picture')
+  await page.screenshot({ path: path.join(artifacts, `${name}-piece-list.png`) })
+  await press(`Show on picture, DMC ${hers}`)
+  await app.becomes(ring, [false, false, false], 'The ring stayed')
+  await press('Back')
+
+  // The same file again, after a reload.
+  await page.reload({ waitUntil: 'networkidle' })
+  await app.open()
+  assert.equal((await app.sample(BLACK, 'Corrected #')).number, '310', 'The correction was not kept')
+  await strip.getByRole('heading', { name: 'This piece (1)' }).waitFor()
+  await app.sample(RED_NEAR, `Corrected ${first.hex}`)
+  assert.match(await app.nearby.innerText(), new RegExp(`DMC ${hers}\\b`))
+
+  // Another copy of the picture starts empty and can carry on from it.
+  await app.replace(pieceCopyPath)
+  const carryOn = page.locator('summary').filter({ hasText: 'Continue a saved piece' })
+  await app.sample(RED_NEAR, 'Sampled #A34628')
+  assert.equal(await app.nearby.count(), 0)
+  await press(carryOn)
+  await press(page.getByRole('button', { name: /^piece\.png/ }))
+  await strip.getByRole('heading', { name: 'This piece (1)' }).waitFor()
+  await app.settled(`Corrected ${first.hex}`)
+  await app.nearby.waitFor()
+  const [original, copy] = await app.pieces()
+  assert.deepEqual([original.threads[0].number, copy.threads[0].number], [hers, hers])
+  assert.notEqual(original.pictureKey, copy.pictureKey)
+  assert.deepEqual(copy.correction, original.correction)
+
+  // Removing it stops the offer, here only.
+  await press('See all')
+  await press(`Remove DMC ${hers}`)
+  await press('Undo')
+  await app.becomes(async () => (await app.pieces())[1].threads.length, 1, 'Undo didn’t bring the thread back')
+  await press(`Remove DMC ${hers}`)
+  await press('Back')
+  await app.nearby.waitFor({ state: 'detached' })
+  assert.deepEqual((await app.pieces()).map(piece => piece.threads.length), [1, 0])
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Horizontal overflow')
+  return { pushed: pushes, corrected: first.hex }
+})
+
+/** Beside, and the phone card keeping its shape whichever second answer it has. */
+const pieceBesideFlow = (name, options) => pieceRun(`${name}-piece-beside`, options, async app => {
+  const { page, touch, press, button, beside } = app
+  await app.open()
+  const box = await canvas(page).boundingBox()
+  await app.sample(RED, 'Sampled #A34628')
+  await press('Darker')
+  await app.record('hair')
+  for (const [index, hex] of PATCHES.entries()) {
+    await app.sample(patchAt(index), `Sampled ${hex}`)
+    await app.record()
+  }
+  const recorded = await app.pieces()
+  assert.equal(recorded[0].threads.length, 8)
+
+  await app.sample(RED_NEAR, 'Sampled #A34628')
+  await app.nearby.waitFor()
+  const before = await app.neighbors()
+  assert.equal(before.length, 4)
+  assert.equal(before[0], recorded[0].threads[0].number, 'The nearest thread is not first')
+
+  /** On a phone, how far the colors and the menu are inside the part that scrolls. */
+  const inPanel = async when => {
+    if (!touch) return
+    const room = await beside.evaluate(group => {
+      let panel = group.parentElement
+      while (getComputedStyle(panel).overflowY !== 'auto') panel = panel.parentElement
+      const view = panel.getBoundingClientRect(), rect = selector => group.querySelector(selector)?.getBoundingClientRect()
+      return {
+        band: rect('[class*="besideShown"]').top - view.top,
+        row: view.bottom - rect('[class*="besideRow"]').bottom,
+        menu: view.bottom - (rect('[role="menu"]')?.bottom ?? view.top),
+      }
+    })
+    assert.ok(room.band >= -.5 && room.row >= -.5 && room.menu >= -.5, `Out of the panel ${when}: ${JSON.stringify(room)}`)
+  }
+  const menu = page.getByRole('menu')
+  await press(beside.getByRole('button').nth(1))
+  await menu.waitFor()
+  await inPanel('with the menu open')
+  await page.screenshot({ path: path.join(artifacts, `${name}-piece-menu.png`) })
+  const item = menu.getByRole('menuitem').first()
+  const swappedIn = (await item.innerText()).match(/DMC (\S+)/)[1]
+  assert.ok(!before.includes(swappedIn))
+  await press(item)
+  await menu.waitFor({ state: 'detached' })
+  await app.becomes(app.neighbors, before.map((number, index) => index === 1 ? swappedIn : number), 'The swap is not in its place')
+  await inPanel('after a swap')
+  assert.deepEqual(await app.pieces(), recorded, 'A swap changed the piece')
+  // A swap belongs to its sample.
+  await app.sample(RED_NEAR, 'Sampled #A34628')
+  await app.becomes(app.neighbors, before, 'The swap outlived its sample')
+
+  if (touch) {
+    // The buttons stay under the thumb whichever answer is above them.
+    const shape = async second => {
+      const [row, lighter, use] = await Promise.all([second, button('Lighter'), button('Use in this piece')].map(target => target.boundingBox()))
+      return { row: row.height, lighter: lighter.y, use: use.y }
+    }
+    const offered = await shape(app.nearby)
+    await app.sample(RED_FAR, 'Sampled #A34628')
+    await app.closest.waitFor()
+    assert.deepEqual(await shape(app.closest), offered, 'The card changed shape')
+  }
+
+  // Bare fabric is known only while the correction is on.
+  await app.correct()
+  await app.sample(RED_NEAR, 'Corrected #')
+  await app.becomes(async () => (await app.neighbors()).at(-1), 'Fabric')
+  await app.showCorrection()
+  await press('Use original colors')
+  await app.settled('Sampled #A34628')
+  await app.becomes(async () => (await app.neighbors()).includes('Fabric'), false, 'Fabric shows without the correction')
+  await press('Use the correction')
+  await app.settled('Corrected #')
+  await app.becomes(async () => (await app.neighbors()).at(-1), 'Fabric')
+  assert.deepEqual(await canvas(page).boundingBox(), box, 'The picture moved')
+  return { before, swappedIn }
+})
+
+/** Pieces travel in a backup, and an import that can't be saved says what happened. */
+const pieceBackupFlow = (name, options) => pieceRun(`${name}-piece-backup`, options, async app => {
+  const { page, press, touch } = app
+  const backupPath = path.join(artifacts, `${name}-piece-backup.json`)
+  const preview = page.getByRole('group', { name: 'Import preview', exact: true })
+  const library = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? 'null')?.colors.map(color => color.hex) ?? [], savedKey)
+  const status = text => page.locator('[role="status"]').filter({ hasText: text }).waitFor()
+  const problem = text => page.getByRole('alert').filter({ hasText: text }).waitFor()
+  const start = async clear => {
+    if (clear) await page.evaluate(() => localStorage.clear())
+    await page.reload({ waitUntil: 'networkidle' })
+    await showDisclosure(page, 'Library')
+  }
+  const restore = async file => {
+    await page.getByLabel('Backup file', { exact: true }).setInputFiles(file)
+    await preview.waitFor()
+    const text = await preview.innerText()
+    await press('Import')
+    return text
+  }
+  await app.open()
+  await app.correct()
+  const { hex } = await app.sample(RED, 'Corrected #')
+  await press('Darker')
+  await app.record('hair')
+  const hers = await app.shown()
+  await page.waitForFunction(label => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === label && !b.disabled), touch ? 'Save' : 'Add to tray')
+  await press(touch ? 'Save' : 'Add to tray')
+  await app.becomes(library, [hex])
+  const made = await app.pieces()
+
+  await start(false)
+  const download = page.waitForEvent('download')
+  await press('Download a backup')
+  await (await download).saveAs(backupPath)
+  const backup = JSON.parse(await readFile(backupPath, 'utf8'))
+  assert.equal(backup.formatVersion, 2)
+  assert.deepEqual(backup.pieces.pieces, made)
+
+  // The colors can't be written: nothing is kept, and the message says so.
+  const refuseWrites = keep => page.evaluate(([colorsKey, piecesKey, keep]) => {
+    const write = Storage.prototype.setItem
+    let colorsRefused = false
+    Storage.prototype.setItem = function (key, value) {
+      if (key === colorsKey) colorsRefused = true
+      if (key === colorsKey || (keep && key === piecesKey && colorsRefused)) throw new DOMException('Test quota failure', 'QuotaExceededError')
+      write.call(this, key, value)
+    }
+  }, [savedKey, piecesKey, keep])
+  await start(true)
+  await refuseWrites(false)
+  assert.match(await restore(backupPath), /This file has 1 color, 0 collections and 1 piece\. Importing will add 1 new color and add 1 piece and 1 thread spot\. Nothing is deleted\./)
+  await problem('Couldn’t save the import on this device, so nothing was changed. Try again.')
+  assert.deepEqual([await library(), await app.pieces()], [[], []], 'A failed import left something behind')
+  // Nor can the pieces be taken back: the message says what stayed.
+  await start(true)
+  await refuseWrites(true)
+  await restore(backupPath)
+  await problem('The import was only partly saved on this device: the pieces were added, but the colors couldn’t be.')
+  assert.deepEqual([await library(), await app.pieces()], [[], made])
+
+  // The whole file, and the same file again.
+  await start(true)
+  await restore(backupPath)
+  await status('Imported: 1 added, 0 updated, 0 collections added. For pieces: 1 piece and 1 thread spot added.')
+  assert.deepEqual([await library(), await app.pieces()], [[hex], made])
+  await page.getByLabel('Backup file', { exact: true }).setInputFiles(backupPath)
+  await status('Everything in that file is already saved here. Nothing changed.')
+  await app.open()
+  await app.sample(RED_NEAR, `Corrected ${hex}`)
+  assert.match(await app.nearby.innerText(), new RegExp(`DMC ${hers}\\b[^]*hair`))
+
+  // A file from before pieces were in backups.
+  const older = { ...backup, formatVersion: 1, pieces: undefined }
+  await start(true)
+  assert.match(await restore({ name: 'older.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(older)) }), /This file has 1 color and 0 collections\./)
+  await status('Imported: 1 added, 0 updated, 0 collections added.')
+  assert.deepEqual([await library(), await app.pieces()], [[hex], []])
+}, true)
+
 const desktop = { viewport: { width: 1440, height: 900 } }
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+const smallPhone = { viewport: { width: 320, height: 553 }, isMobile: true, hasTouch: true }
 const flows = {
   demo: [() => demoFlow('desktop-1440', desktop), () => demoFlow('phone-390', phone)],
   sections: [() => sectionsFlow('desktop-1440', desktop), () => sectionsFlow('phone-390', phone)],
@@ -1003,7 +1522,14 @@ const flows = {
   keep: [() => keepFlow('desktop-1440', desktop), () => keepFlow('phone-390', phone)],
   collections: [() => collectionsFlow('desktop-1440', desktop), () => collectionsFlow('phone-390', phone)],
   backup: [() => backupFlow('desktop-1440', desktop), () => backupFlow('phone-390', phone)],
-  thread: [() => threadFlow('phone-390', phone), () => threadFlow('phone-320', { viewport: { width: 320, height: 553 }, isMobile: true, hasTouch: true })],
+  thread: [() => threadFlow('phone-390', phone), () => threadFlow('phone-320', smallPhone)],
+  // Side by side, each in a browser context of its own.
+  piece: [() => Promise.all([
+    pieceZoomFlow('desktop-1440', desktop), pieceZoomFlow('phone-390', phone),
+    pieceFlow('desktop-1440', desktop), pieceFlow('phone-390', phone),
+    pieceBesideFlow('desktop-1440', desktop), pieceBesideFlow('phone-390', phone), pieceBesideFlow('phone-320', smallPhone),
+    pieceBackupFlow('desktop-1440', desktop),
+  ])],
   storage: [storageFailures],
   boundaries: [imageAndSolverBoundaries],
   artwork: [() => artworkUpload(false), () => artworkUpload(true)],

@@ -79,7 +79,7 @@ export function recalledFor(
   const choice = rgb && piece && spot && size ? recallChoice(piece, rgb, spot, size, correct) : null
   const thread = choice && catalog?.find(({ number }) => number === choice.thread.number)
   // How far the thread is from this color, for when she shows it.
-  return rgb && thread 
+  return rgb && thread
     ? { kind: 'nearby', thread: rankDmcThreadsByDeltaE(rgb, [thread])[0], label: choice.spot.label, spotId: choice.spot.id }
     : null
 }
