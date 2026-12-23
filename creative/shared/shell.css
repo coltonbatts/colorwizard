@@ -147,3 +147,5 @@ textarea { width: 100%; border: 1px solid var(--rule); border-radius: 0; padding
 .file-button:focus-within { outline: 2px solid var(--ink); outline-offset: 1px; }
 .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .btn[aria-pressed="true"]:hover { background: #333; }
+.duo { height: 40px; border: 1px solid var(--ink); margin: 6px 0; display: flex; }
+.duo span { width: 50%; }

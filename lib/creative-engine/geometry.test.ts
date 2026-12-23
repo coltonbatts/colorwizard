@@ -277,6 +277,20 @@ describe('contrast at boundaries', () => {
     expect(flipped.pairs.map((p) => p.contrast)).toEqual(result.pairs.map((p) => expect.closeTo(p.contrast, 9)))
   })
 
+  it('tells a clean step from an even fade, and says when it cannot look inside', () => {
+    const halves = map(80, 40, (x) => (x < 40 ? 0 : 1))
+    const sharpness = (value: (x: number) => number, labels = halves, count = 2) => {
+      const { segments } = analyzeBoundaries(flat(80, 40, (x) => { const v = Math.round(value(x)); return [v, v, v] }), labels, count, connectedRegions(labels, 80, 40))
+      return segments.map((s) => s.sharpness)
+    }
+    for (const v of sharpness((x) => (x < 40 ? 118 : 128))) expect(v).toBe(1)
+    for (const v of sharpness((x) => 60 + x)) { expect(v).toBeGreaterThan(0.4); expect(v).toBeLessThan(0.6) }
+    // A step on top of a fade lands in between.
+    for (const v of sharpness((x) => (x < 40 ? 60 : 110) + x / 2)) expect(v).toBeGreaterThan(0.8)
+    const thin = map(80, 40, (x) => (Math.floor(x) === 40 ? 1 : 0))
+    for (const v of sharpness((x) => (x === 40 ? 200 : 20), thin)) expect(v).toBeNaN()
+  })
+
   it('counts no edge against the frame or transparency', () => {
     const island = map(N, N, (x, y) => (ring(x, y, 12) ? 0 : NO_LABEL))
     expect(analyzeBoundaries(flat(N, N, () => [0, 0, 0]), island, 1, connectedRegions(island, N, N)).pairs).toEqual([])

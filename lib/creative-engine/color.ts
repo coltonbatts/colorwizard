@@ -14,9 +14,11 @@ export const SRGB_TO_LINEAR: Readonly<Float64Array> = new Float64Array(256).map(
 })
 
 export function srgb8ToOklab(r: number, g: number, b: number): Oklab {
-    const lr = SRGB_TO_LINEAR[r]
-    const lg = SRGB_TO_LINEAR[g]
-    const lb = SRGB_TO_LINEAR[b]
+    return linearToOklab(SRGB_TO_LINEAR[r], SRGB_TO_LINEAR[g], SRGB_TO_LINEAR[b])
+}
+
+/** Linear sRGB (0..1) to OKLab. */
+export function linearToOklab(lr: number, lg: number, lb: number): Oklab {
     const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb)
     const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb)
     const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb)
