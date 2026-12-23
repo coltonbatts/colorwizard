@@ -4,7 +4,11 @@ import type { PixelBuffer } from '../../lib/creative-engine/types'
 /** Longest side kept from a file. Larger pictures are reduced while decoding, and the tools say so. */
 export const MAX_SIDE = 6000
 
+let opened = 0
+
 export interface OpenedPicture {
+  /** Different for every opening, even of the same file */
+  id: number
   name: string
   /** Size of the file's picture after its orientation tag is applied */
   fileWidth: number
@@ -44,7 +48,7 @@ export async function openPicture(file: Blob, name: string): Promise<OpenedPictu
   canvas.width = canvas.height = 0
   let hasTransparency = false
   for (let i = 3; i < data.length; i += 4) if (data[i] < 255) { hasTransparency = true; break }
-  return { name, fileWidth, fileHeight, buffer: { width, height, data }, hasTransparency }
+  return { id: ++opened, name, fileWidth, fileHeight, buffer: { width, height, data }, hasTransparency }
 }
 
 export const stem = (name: string) => name.replace(/\.[^.]+$/, '') || 'picture'

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fitWithin } from '../../../lib/creative-engine/raster'
-import { formatLength, fromMm, toMm } from '../../../lib/creative-engine/physical'
-import type { LengthUnit } from '../../../lib/creative-engine/types'
+import { formatLength, fromMm } from '../../../lib/creative-engine/physical'
 import { useIntake, useLatestTask, useShortcuts } from '../../shared/hooks'
 import { createPictureWorker } from '../../shared/pictureWorker'
-import { openPicture, slug, stem, toCanvas, toPng, type OpenedPicture } from '../../shared/picture'
+import { slug, stem, toCanvas, toPng } from '../../shared/picture'
 import { printHtml, saveFile, zipFiles } from '../../shared/save'
-import { Check, Key, NumberField, percent, plural, Section, Segmented, Select, Slider } from '../../shared/ui'
+import { Shell, viewportKeys } from '../../shared/Shell'
+import { LengthField, round2, SizeFields, traceOptions } from '../../shared/SizeFields'
+import { useExport, usePicture } from '../../shared/usePicture'
+import { Check, Key, percent, plural, Section, Segmented, Select, Slider } from '../../shared/ui'
 import { Viewport, type View, type ViewportHandle } from '../../shared/viewport'
 import { layerFile, type ExportInfo } from './exports'
 import { drawExploded, drawOutlines, drawStack, layoutExploded, makePaths, toneBuffer, type ViewName } from './render'
@@ -21,14 +23,9 @@ const VIEWS: Array<{ value: ViewName; label: string }> = [
   { value: 'original', label: 'Original' }, { value: 'tones', label: 'Tones' }, { value: 'sheet', label: 'One sheet' },
   { value: 'outlines', label: 'Outlines' }, { value: 'stack', label: 'Stack' }, { value: 'exploded', label: 'Exploded' },
 ]
-const SIDES = [512, 1024, 2048, 3072]
 
 export function App() {
-  const [picture, setPicture] = useState<OpenedPicture | null>(null)
-  const [opening, setOpening] = useState<string | null>(null)
-  const [failure, setFailure] = useState<string | null>(null)
   const [settings, setSettings] = useState<StrataSettings>(DEFAULTS)
-  const [locked, setLocked] = useState(true)
   const [side, setSide] = useState(1024)
   const [view, setView] = useState<ViewName>('stack')
   const [selected, setSelected] = useState(1)
@@ -37,36 +34,16 @@ export function App() {
   const [lift, setLift] = useState(12)
   const [spots, setSpots] = useState<{ key: string; boxes: Array<[number, number, number, number]> } | null>(null)
   const [showCleaned, setShowCleaned] = useState(false)
-  const [exporting, setExporting] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
   const viewport = useRef<ViewportHandle>(null)
-  const openToken = useRef(0)
   const set = useCallback((patch: Partial<StrataSettings>) => setSettings((s) => ({ ...s, ...patch })), [])
-
-  const open = useCallback(async (file: Blob, name: string) => {
-    const token = ++openToken.current
-    setOpening(name)
-    setFailure(null)
-    try {
-      const next = await openPicture(file, name)
-      if (token !== openToken.current) return
-      setSettings((s) => ({ ...s, heightMm: round2((s.widthMm * next.buffer.height) / next.buffer.width) }))
-      setLocked(true)
-      setHidden(new Set())
-      setSpots(null)
-      setSelected(1)
-      setPicture(next)
-    } catch (e) {
-      if (token === openToken.current) setFailure(e instanceof Error ? e.message : String(e))
-    } finally {
-      if (token === openToken.current) setOpening(null)
-    }
-  }, [])
-  const openSample = useCallback(async () => {
-    const name = 'hokusai-umezawa.webp'
-    const response = await fetch(new URL('../../../public/images/demo/hokusai-umezawa.webp', import.meta.url))
-    await open(await response.blob(), name)
-  }, [open])
+  const { picture, opening, failure, setFailure, open, openSample } = usePicture((next) => {
+    setSettings((s) => ({ ...s, heightMm: round2((s.widthMm * next.buffer.height) / next.buffer.width) }))
+    setHidden(new Set())
+    setSpots(null)
+    setSelected(1)
+  })
+  const { exporting, run } = useExport(setFailure)
   const { dropping, pick } = useIntake((files) => void open(files[0], files[0].name))
 
   // Only settings that change the shapes start a new build.
@@ -98,7 +75,7 @@ export function App() {
       clearTimeout(timer)
       if (working) inspector.restart()
     }
-  }, [checkInput])
+  }, [checkInput, setFailure])
   const findings = checks && checks.input === input ? checks.findings : null
 
   const paths = useMemo(() => (model ? makePaths(model) : null), [model])
@@ -117,18 +94,6 @@ export function App() {
 
   const info: ExportInfo | null = picture && { pictureName: stem(picture.name), fileWidth: picture.fileWidth, fileHeight: picture.fileHeight }
   const makeFiles = async () => (await builder.on(picture!)).files(side, settings, info!)
-  const run = async (what: string, job: () => Promise<unknown>) => {
-    if (!picture || exporting) return
-    setExporting(what)
-    setFailure(null)
-    try {
-      await job()
-    } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e))
-    } finally {
-      setExporting(null)
-    }
-  }
   const saveAll = () => run('Writing files', async () => {
     const base = slug(picture!.name)
     const files: Record<string, string | Uint8Array> = await makeFiles()
@@ -143,8 +108,7 @@ export function App() {
   const printReference = () => run('Preparing page', async () => printHtml((await makeFiles())['assembly-reference.html']))
 
   useShortcuts({
-    'mod+o': pick, 'mod+s': saveAll, '0': () => viewport.current?.fit(), '1': () => viewport.current?.actualSize(),
-    '=': () => viewport.current?.zoom(1.25), '+': () => viewport.current?.zoom(1.25), '-': () => viewport.current?.zoom(0.8),
+    'mod+o': pick, 'mod+s': () => { if (model) void saveAll() }, ...viewportKeys(viewport),
     ...Object.fromEntries(VIEWS.map((v) => [{ original: 'o', tones: 't', sheet: 's', outlines: 'l', stack: 'k', exploded: 'e' }[v.value], () => setView(v.value)])),
     '[': () => setSelected(Math.max(1, sheet - 1)), ']': () => setSelected(Math.min(count, sheet + 1)),
   })
@@ -194,53 +158,29 @@ export function App() {
   }
 
   const u = settings.unit
-  const size = (key: 'widthMm' | 'heightMm') => (v: number) => {
-    const mmValue = toMm(v, u)
-    const ratio = picture ? picture.buffer.height / picture.buffer.width : settings.heightMm / settings.widthMm
-    if (!locked) set({ [key]: mmValue })
-    else if (key === 'widthMm') set({ widthMm: mmValue, heightMm: round2(mmValue * ratio) })
-    else set({ heightMm: mmValue, widthMm: round2(mmValue / ratio) })
-  }
-  const len = (mm: number) => Number(fromMm(mm, u).toFixed(u === 'in' ? 3 : 2))
   const place = pagePlacement(settings, shape.width, shape.height)
   const stack = stackHeights(settings, count)
   const warnings = findings?.filter((f) => f.severity === 'warn').length ?? 0
   const upTo = picture ? Math.max(picture.buffer.width, picture.buffer.height) : 0
 
+  const status = opening ? `Opening ${opening}` : exporting ?? (build.busy ? 'Updating' : !picture ? 'Ready' : findings ? 'Up to date' : 'Checking for weak spots')
+
   return (
-    <div className="app">
-      <header className="toolbar">
-        <h1>Strata</h1>
-        <button className="btn" onClick={pick} title="Open a picture (Cmd O)">Open</button>
-        {picture && <Segmented label="View" value={view} options={VIEWS} onChange={setView} />}
-        {picture && <span className="file" title={picture.name}>{picture.name}</span>}
-        <span className="gap" />
-        {picture && <>
-          <button className="btn" onClick={() => viewport.current?.zoom(0.8)} aria-label="Zoom out" title="Zoom out (-)">−</button>
-          <button className="btn" onClick={() => viewport.current?.zoom(1.25)} aria-label="Zoom in" title="Zoom in (+)">+</button>
-          <button className="btn" onClick={() => viewport.current?.fit()} title="Fit (0)">Fit</button>
-          <button className="btn line" onClick={printReference} disabled={!model || !!exporting}>Print reference</button>
+    <Shell
+      name="Strata" pitch="Turn a picture into a stack of cut sheets" about="Strata splits a picture by lightness and draws each step as its own aligned SVG, sized in millimeters or inches."
+      open={!!picture} view={view} views={VIEWS} onView={setView} file={picture?.name} onPick={pick} sampleLabel="Use the sample print" onSample={() => void openSample()}
+      opening={opening} dropping={dropping} failure={failure ?? build.error} onDismiss={() => setFailure(null)} viewport={viewport}
+      status={status} busy={!!opening || !!exporting || build.busy}
+      actions={<>
+        <button className="btn line" onClick={printReference} disabled={!model || !!exporting}>Print reference</button>
           <button className="btn solid" onClick={saveAll} disabled={!model || !!exporting} title="Save every sheet, the composite and the assembly notes (Cmd S)">Save all files</button>
-        </>}
-      </header>
-
-      <main className={dropping ? 'stage dropping' : 'stage'} aria-busy={!!opening || build.busy}>
-        <Viewport
-          ref={viewport} width={content.width} height={content.height} draw={draw} label={picture ? `${VIEWS.find((v) => v.value === view)!.label} view of ${picture.name}` : 'No picture open'}
-          fitKey={`${picture?.name ?? ''}:${isExploded ? `x${lift}:${count}` : side}:${openToken.current}`} onView={(v) => setZoom(v.scale)}
-          ruler={picture && !isExploded ? { perUnit: fromMm(place.scaleX, u), perUnitY: fromMm(place.scaleY, u), unit: u } : undefined}
-        />
-        {!picture && (
-          <div className="welcome"><div>
-            <h2>{opening ? `Opening ${opening}` : 'Turn a picture into a stack of cut sheets'}</h2>
-            <p>Strata splits a picture by lightness and draws each step as its own aligned SVG, sized in millimeters or inches. Drop a picture here, paste one, or open a file. Nothing leaves this computer.</p>
-            <div className="row"><button className="btn solid" onClick={pick}>Open a picture</button><button className="btn line" onClick={() => void openSample()}>Use the sample print</button></div>
-          </div></div>
-        )}
-        {(failure ?? build.error) && <div className="notice" role="alert"><span>{failure ?? build.error}</span><button className="btn" onClick={() => setFailure(null)}>Dismiss</button></div>}
-      </main>
-
-      <aside className="inspector" aria-label="Settings">
+      </>}
+      facts={<>
+        {picture && !isExploded && <span>{Math.round(zoom * 100)}%</span>}
+        {build.done && <span>Built in {Math.round(build.done.ms)} ms</span>}
+        {picture && upTo < Math.max(picture.fileWidth, picture.fileHeight) && <span>File reduced to {picture.buffer.width} x {picture.buffer.height} px on opening</span>}
+      </>}
+      inspector={<>
         <Section title="Sheets" aside={model ? `${stack.layers.length} cut, ${formatLength(stack.total, u)} high` : undefined}>
           <Slider label="Layers" value={settings.layers} min={2} max={24} onChange={(layers) => set({ layers })} />
           <Select label="Split tones" value={settings.method} onChange={(method) => set({ method })} options={[{ value: 'natural', label: 'At natural gaps' }, { value: 'even', label: 'In equal steps' }, { value: 'area', label: 'Into equal areas' }]} />
@@ -257,17 +197,11 @@ export function App() {
           {!!model?.cleanup.regions && <Check label="Mark merged specks in Tones" checked={showCleaned} onChange={(v) => { setShowCleaned(v); if (v) setView('tones') }} />}
         </Section>
 
-        <Section title="Size" aside={<Segmented label="Unit" value={u} onChange={(unit: LengthUnit) => set({ unit })} options={[{ value: 'mm', label: 'mm' }, { value: 'in', label: 'in' }]} />}>
-          <NumberField label="Artwork width" value={len(settings.widthMm)} min={u === 'mm' ? 5 : 0.2} max={u === 'mm' ? 5000 : 196} step={u === 'mm' ? 1 : 0.125} unit={u} onChange={size('widthMm')} />
-          <NumberField label="Artwork height" value={len(settings.heightMm)} min={u === 'mm' ? 1 : 0.04} max={u === 'mm' ? 5000 : 196} step={u === 'mm' ? 1 : 0.125} unit={u} onChange={size('heightMm')} />
-          <Check label="Keep proportions" checked={locked} onChange={(v) => { setLocked(v); if (v && picture) set({ heightMm: round2((settings.widthMm * picture.buffer.height) / picture.buffer.width) }) }} />
-          <NumberField label="Material" value={len(settings.thicknessMm)} min={u === 'mm' ? 0.05 : 0.002} max={u === 'mm' ? 100 : 4} step={u === 'mm' ? 0.1 : 0.005} unit={u} onChange={(v) => set({ thicknessMm: toMm(v, u) })} title="Thickness of one sheet" />
-          <NumberField label="Gap between" value={len(settings.spacingMm)} min={0} max={u === 'mm' ? 200 : 8} step={u === 'mm' ? 0.5 : 0.02} unit={u} onChange={(v) => set({ spacingMm: toMm(v, u) })} title="Spacers between sheets, on top of the material thickness" />
+        <SizeFields settings={settings} ratio={picture ? picture.buffer.height / picture.buffer.width : null} pageName="Each sheet" onChange={set}>
+          <LengthField label="Material" mm={settings.thicknessMm} unit={u} min={0.05} max={100} step={0.1} onChange={(thicknessMm) => set({ thicknessMm })} title="Thickness of one sheet" />
+          <LengthField label="Gap between" mm={settings.spacingMm} unit={u} min={0} max={200} step={0.5} onChange={(spacingMm) => set({ spacingMm })} title="Spacers between sheets, on top of the material thickness" />
           <Check label="Backing sheet" checked={settings.backing} onChange={(backing) => set({ backing })} />
-          <Check label="Registration marks" checked={settings.marks} onChange={(marks) => set({ marks })} />
-          {settings.marks && <NumberField label="Margin" value={len(settings.marginMm)} min={u === 'mm' ? 7 : 0.28} max={u === 'mm' ? 100 : 4} step={u === 'mm' ? 1 : 0.125} unit={u} onChange={(v) => set({ marginMm: toMm(v, u) })} />}
-          <Key rows={[['Each sheet', `${formatLength(place.pageWidth, u)} x ${formatLength(place.pageHeight, u)}`]]} />
-        </Section>
+        </SizeFields>
 
         {model && (
           <Section title="Stack, top first" aside={<Segmented label="Tint" value={tint} onChange={setTint} options={[{ value: 'gray', label: 'Grays' }, { value: 'color', label: 'Colors' }]} />}>
@@ -279,7 +213,7 @@ export function App() {
 
         {model && (
           <Section title="Before you cut" aside={findings ? (warnings ? `${plural(warnings, 'warning')}` : 'No warnings') : 'Checking'}>
-            <NumberField label="Narrowest cut" value={len(settings.minFeatureMm)} min={u === 'mm' ? 0.1 : 0.004} max={u === 'mm' ? 50 : 2} step={u === 'mm' ? 0.1 : 0.01} unit={u} onChange={(v) => set({ minFeatureMm: toMm(v, u) })} title="Warn about parts and gaps narrower than this" />
+            <LengthField label="Narrowest cut" mm={settings.minFeatureMm} unit={u} min={0.1} max={50} step={0.1} onChange={(minFeatureMm) => set({ minFeatureMm })} title="Warn about parts and gaps narrower than this" />
             {findings && (findings.length === 0 ? <p>Nothing narrower than your limit, and no loose pieces.</p> : (
               <ul className="warnings">
                 {findings.map((f, i) => {
@@ -307,20 +241,18 @@ export function App() {
         <Section title="Files">
           <Select label="Shapes as" value={settings.cutStyle} onChange={(cutStyle) => set({ cutStyle })} options={[{ value: 'filled', label: 'Filled black' }, { value: 'outline', label: 'Red hairlines (laser)' }]} />
           <Check label="Placement guides for the next sheet" checked={settings.guides} onChange={(guides) => set({ guides })} title="Blue hairlines showing where the next sheet sits" />
-          <Select label="Resolution" value={side} onChange={setSide} options={SIDES.map((s) => ({ value: s, label: upTo && upTo <= s ? `${upTo} px (all of it)` : `${s} px` , disabled: upTo > 0 && SIDES.some((t) => t < s && t >= upTo) }))} title="Longest side the shapes are traced from. Screen and files always use the same one." />
+          <Select label="Resolution" value={side} onChange={setSide} options={traceOptions(upTo)} title="Longest side the shapes are traced from. Screen and files always use the same one." />
           {picture && <Key rows={[['File', `${picture.fileWidth} x ${picture.fileHeight} px`], ['Traced from', `${shape.width} x ${shape.height} px`], ['One pixel is', `${Number(place.scaleX.toFixed(3))} mm`], ['Curve points', model ? model.vertices.toLocaleString('en-US') : '']]} />}
           <p>The files have not been test cut. Check scale and small parts on scrap first.</p>
         </Section>
-      </aside>
-
-      <footer className="status" role="status">
-        <span className={opening || exporting || build.busy ? 'busy' : undefined}>{opening ? `Opening ${opening}` : exporting ?? (build.busy ? 'Updating' : !picture ? 'Ready' : findings ? 'Up to date' : 'Checking for weak spots')}</span>
-        {picture && !isExploded && <span>{Math.round(zoom * 100)}%</span>}
-        {build.done && <span>Built in {Math.round(build.done.ms)} ms</span>}
-        {picture && upTo < Math.max(picture.fileWidth, picture.fileHeight) && <span>File reduced to {picture.buffer.width} x {picture.buffer.height} px on opening</span>}
-        <span className="right">Works offline. Pictures stay on this computer.</span>
-      </footer>
-    </div>
+      </>}
+    >
+      <Viewport
+          ref={viewport} width={content.width} height={content.height} draw={draw} label={picture ? `${VIEWS.find((v) => v.value === view)!.label} view of ${picture.name}` : 'No picture open'}
+          fitKey={`${picture?.id}:${isExploded ? `x${lift}:${count}` : side}`} onView={(v) => setZoom(v.scale)}
+          ruler={picture && !isExploded ? { perUnit: fromMm(place.scaleX, u), perUnitY: fromMm(place.scaleY, u), unit: u } : undefined}
+        />
+    </Shell>
   )
 }
 
@@ -345,8 +277,6 @@ function SheetTable({ model, settings, selected, shown, tint, onToggle, onSelect
     </table>
   )
 }
-
-const round2 = (v: number) => Math.round(v * 100) / 100
 
 /** The composite drawn as a picture, at most 2000 px on the long side. */
 async function previewPng(svg: string, page: { pageWidth: number; pageHeight: number }): Promise<Uint8Array> {
