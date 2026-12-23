@@ -121,7 +121,7 @@ describe('outlines of nested levels', () => {
 describe('cleanup', () => {
   const palette = [0, 0.5, 1].map((L) => ({ oklab: { L, a: 0, b: 0 } }))
   it('absorbs small regions, says how much it changed, and leaves islands in transparency', () => {
-    const labels = map(20, 20, (x, y) => (x > 15 ? NO_LABEL : 0))
+    const labels = map(20, 20, (x) => (x > 15 ? NO_LABEL : 0))
     labels[5 * 20 + 5] = 1
     labels[8 * 20 + 8] = labels[8 * 20 + 9] = 2
     labels[18 * 20 + 18] = 1
@@ -177,6 +177,12 @@ describe('transforms', () => {
     const same = warp(source, IDENTITY, 60, 40)
     expect(same.picture.data).toEqual(source.data)
     expect(same.valid.every(Boolean)).toBe(true)
+    // Transparent parts of the source are no more valid than the border around it.
+    const holed = { ...source, data: source.data.slice() }
+    holed.data[(5 * 60 + 9) * 4 + 3] = 0
+    const gap = warp(holed, IDENTITY, 60, 40)
+    expect(gap.valid[5 * 60 + 9]).toBe(0)
+    expect(gap.valid.reduce((n, v) => n + v, 0)).toBe(60 * 40 - 1)
     const moved = warp(source, similarity({ dx: 7, dy: -3 }), 60, 40)
     expect([...moved.picture.data.slice((10 * 60 + 20) * 4, (10 * 60 + 20) * 4 + 4)]).toEqual([...source.data.slice((13 * 60 + 13) * 4, (13 * 60 + 13) * 4 + 4)])
     let invalid = 0

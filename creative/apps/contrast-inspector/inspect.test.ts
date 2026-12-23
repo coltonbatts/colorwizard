@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gray, loadPicture, picture, SAMPLE, type Rgba } from '../../shared/testing'
-import { DEFAULT_LIMITS, DEFAULTS, hexRatio, inspectPicture, palettePairs, suggestFix, totals, weakPairs } from './inspect'
+import { DEFAULT_LIMITS, DEFAULTS, FAINT_DELTA_E, hexDeltaE, hexRatio, inspectPicture, palettePairs, suggestFix, totals, weakPairs } from './inspect'
 import { edgesSvg, pairsCsv, reportHtml, reportJson, segmentPath } from './exports'
 
 const S = { ...DEFAULTS, colors: 3, minAreaShare: 0 }
@@ -51,6 +51,12 @@ describe('finding weak edges', () => {
       expect(all, `fade ${k}`).toBeGreaterThan(300)
       expect(kept / all, `fade ${k}, grain ${grain}`).toBeLessThan(0.1)
     }
+    // A quick fade: the colors either side of the line clearly differ, and it still is not an edge.
+    const quick = inspectPicture(picture(72, 200, (x) => gray(20 + x * 3)), { ...DEFAULTS, colors: 5 })
+    const [every, real] = [true, false].map((fades) => weakPairs(quick, { ...DEFAULT_LIMITS, fades, threshold: 3, minLengthShare: 0 }).reduce((n, w) => n + w.weakLength, 0))
+    expect(quick.pairs.some((q) => hexDeltaE(q.colorA, q.colorB) > FAINT_DELTA_E)).toBe(true)
+    expect(every).toBeGreaterThan(300)
+    expect(real / every).toBeLessThan(0.1)
     for (const grain of [0, 3]) {
       const i = inspectPicture(picture(200, 200, (x, y) => gray((x < 100 ? 118 : 128) + grain * Math.sin(x * 12.9898 + y * 78.233))), { ...S, colors: 2 })
       const [w] = weakPairs(i, DEFAULT_LIMITS)

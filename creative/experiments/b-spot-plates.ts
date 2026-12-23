@@ -81,7 +81,10 @@ export async function run(): Promise<ExperimentResult> {
       const y = Math.floor(p / (width * SCALE) / SCALE)
       const expected = slot.value[y * width + x]
       const hits = plates.reduce((n, plate) => n + plate[p], 0)
-      if (hits === 0 && expected !== 255) nearClear(x, y) ? rim++ : gap++
+      if (hits === 0 && expected !== 255) {
+        if (nearClear(x, y)) rim++
+        else gap++
+      }
       if (hits > 1) overlap++
       if (expected === 255 ? hits > 0 : !plates[expected][p]) mismatch++
     }

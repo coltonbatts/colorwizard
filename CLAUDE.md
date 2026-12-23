@@ -280,6 +280,15 @@ Where the studio keeps things:
 - Not checked on real iOS/Android/Safari, against physical skeins, or for performance at Crisp on large photos.
 - Deployed (checked 2026-11-22): every commit `a2b4f080`..`69aa48e2` has a READY Vercel production deployment, and `colorwizard.app/thread` serves the newest Thread Map code. Nobody has clicked through Thread Studio or the Thread Map on the live site.
 
+### Creative engine and tools (separate from the app)
+
+`lib/creative-engine/` holds the image math ColorWizard shares with five small tools in `creative/` (Strata, Edition, Palette Director, Continuity, Contrast Inspector). Start with `docs/creative-engine/HANDOFF.md`.
+
+- Old import paths (`lib/paint/plan/color.ts`, `lib/dmc/map/contours.ts`, ...) are thin wrappers around the engine. Fix the engine file, not a copy, and run the full tests plus `npm run benchmark:plan`.
+- Engine files import only each other: no React, storage, network, clock or randomness (tested).
+- `lib/valueScale.ts` imports `creative-engine/lightness`, not `color`, to keep the first load small.
+- The tools are Vite apps (`npm run dev:creative`), not Next routes. Nothing in `app/` may import from `creative/`.
+
 ### Working in this repo
 
 - Ignore `.claude/worktrees/` (stale copies pollute grep). Stage files by path, never `git add -A`.
