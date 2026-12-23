@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { DMCThread } from '../types'
-import { besideThreads, closestInPiece, neighborThreads } from './nearby'
+import { besideThreads, closestInPiece, neighborThreads, swapNeighbor } from './nearby'
 import { emptyPiece, recordSpot, type Piece } from './piece'
 
 const catalog: DMCThread[] = JSON.parse(readFileSync(path.join(process.cwd(), 'public/data/dmc-floss.json'), 'utf8'))
@@ -56,37 +56,55 @@ describe('neighborThreads', () => {
     expect(numbers(neighborThreads(piece, at, square, ''))).toEqual(['down', 'across'])
   })
 
-  it('leaves out a choice made at this very spot, so recording one moves nothing', () => {
-    const before = placed(['A', 0.6, 0.5], ['B', 0.7, 0.5])
-    const after = placed(['A', 0.6, 0.5], ['B', 0.7, 0.5], ['N', 0.5, 0.5], ['B', 0.5, 0.5])
-    expect(numbers(neighborThreads(after, at, square, ''))).toEqual(numbers(neighborThreads(before, at, square, '')))
+  it('counts threads recorded at the very spot clicked', () => {
+    const piece = placed(['A', 0.6, 0.5], ['B', 0.5, 0.5], ['C', 0.5, 0.5])
+    expect(numbers(neighborThreads(piece, at, square, ''))).toEqual(['B', 'C', 'A'])
   })
 })
 
 describe('besideThreads', () => {
-  const piece = placed(['A', 0.51, 0.5], ['B', 0.52, 0.5], ['C', 0.53, 0.5], ['D', 0.54, 0.5], ['E', 0.55, 0.5], ['F', 0.56, 0.5])
-  const beside = (from: string, shown: string, swaps = {}, of = piece) =>
-    besideThreads({ piece: of, at: { x: 0.5, y: 0.5 }, size: { width: 1000, height: 1000 }, from, shown, swaps }).map(({ thread }) => thread.number)
+  const spots: [string, number, number][] = [['A', 0.51, 0.5], ['B', 0.52, 0.5], ['C', 0.53, 0.5], ['D', 0.54, 0.5], ['E', 0.55, 0.5], ['F', 0.56, 0.5]]
+  const piece = placed(...spots)
+  const beside = (shown: string, swaps = {}, of = piece) =>
+    besideThreads({ piece: of, at: { x: 0.5, y: 0.5 }, size: { width: 1000, height: 1000 }, shown, swaps }).map(({ thread }) => thread.number)
 
-  it('keeps the same neighbors while she pushes', () => {
-    expect(beside('X', 'X')).toEqual(['A', 'B', 'C', 'D'])
-    expect(beside('X', 'Y')).toEqual(['A', 'B', 'C', 'D'])
-    expect(beside('A', 'A')).toEqual(['B', 'C', 'D', 'E'])
-    expect(beside('A', 'Y')).toEqual(['B', 'C', 'D', 'E'])
+  it('leaves out only the thread shown, so one in the piece joins in its place when she pushes away and leaves when she is back', () => {
+    expect(beside('A')).toEqual(['B', 'C', 'D', 'E'])
+    expect(beside('X')).toEqual(['A', 'B', 'C', 'D'])
+    expect(beside('Y')).toEqual(['A', 'B', 'C', 'D'])
+    expect(beside('B')).toEqual(['A', 'C', 'D', 'E'])
   })
 
-  it('never shows a thread beside itself: the next nearest stands in, and the rest stay put', () => {
-    expect(beside('X', 'B')).toEqual(['A', 'E', 'C', 'D'])
-    expect(beside('X', 'B', {}, placed(['A', 0.51, 0.5], ['B', 0.52, 0.5]))).toEqual(['A'])
+  it('shows the only thread in the piece beside a pushed one', () => {
+    const single = placed(['A', 0.5, 0.5])
+    expect(beside('A', {}, single)).toEqual([])
+    expect(beside('X', {}, single)).toEqual(['A'])
   })
 
-  it('shows a swapped thread in the place it was swapped into', () => {
-    expect(beside('X', 'X', { B: 'F' })).toEqual(['A', 'F', 'C', 'D'])
-    // Once she pushes onto that thread itself, the one it replaced comes back.
-    expect(beside('X', 'F', { B: 'F' })).toEqual(['A', 'B', 'C', 'D'])
+  it('stays as it is when the shown thread is recorded', () => {
+    expect(beside('X', {}, placed(...spots, ['X', 0.5, 0.5]))).toEqual(beside('X'))
+    expect(beside('B', {}, placed(...spots, ['B', 0.5, 0.5]))).toEqual(beside('B'))
   })
 
-  it('shows each thread once, and lets go of a swap whose thread has left the piece', () => {
-    expect(beside('X', 'X', { A: 'gone', B: 'A' })).toEqual(['A', 'B', 'C', 'D'])
+  it('keeps a swapped thread in the place it was put in, whatever is shown', () => {
+    expect(beside('X', { B: 'F' })).toEqual(['A', 'F', 'C', 'D'])
+    expect(beside('A', { B: 'F' })).toEqual(['F', 'C', 'D', 'E'])
+    expect(beside('B', { B: 'F' })).toEqual(['A', 'F', 'C', 'D'])
+  })
+
+  it('leaves out a swapped thread while it is the one shown', () => {
+    expect(beside('F', { B: 'F' })).toEqual(['A', 'B', 'C', 'D'])
+    expect(beside('F', { A: 'F', D: 'A' })).toEqual(['B', 'C', 'A', 'E'])
+  })
+
+  it('lets go of a swap whose thread has left the piece, and shows each thread once', () => {
+    expect(beside('X', { A: 'gone' })).toEqual(['A', 'B', 'C', 'D'])
+    expect(beside('X', { A: 'gone', B: 'A' })).toEqual(['A', 'C', 'D', 'E'])
+  })
+
+  it('moves a thread swapped in twice to the later place', () => {
+    const swaps = swapNeighbor(swapNeighbor({}, 'D', 'F'), 'B', 'F')
+    expect(swaps).toEqual({ B: 'F' })
+    expect(beside('X', swaps)).toEqual(['A', 'F', 'C', 'D'])
   })
 })

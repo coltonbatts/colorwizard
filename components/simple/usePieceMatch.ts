@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react'
 import { hexToRgb } from '@/lib/color/conversions'
 import { FABRIC_TARGET } from '@/lib/dmc/piece/correction'
-import { besideThreads, closestInPiece } from '@/lib/dmc/piece/nearby'
+import { besideThreads, closestInPiece, swapNeighbor } from '@/lib/dmc/piece/nearby'
 import { PUSH_DIRECTIONS, pushThread } from '@/lib/dmc/piece/push'
 import { hasChoice, pieceLabels } from '@/lib/dmc/piece/piece'
 import { rankDmcThreadsByDeltaE } from '@/lib/dmc/match'
@@ -76,8 +76,7 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
   const labels = useMemo(() => (piece ? pieceLabels(piece) : []), [piece])
 
   const current = chosenFor(chosen, sample, hex)
-  const start = saved ?? primary
-  const shown = hex ? current?.thread ?? start : null
+  const shown = hex ? current?.thread ?? saved ?? primary : null
   // Until the match for this color arrives, the threads on screen belong to the one before.
   const ready = !!hex && latestHex === hex
   const choose = (thread: ShownThread, pushed = false) => {
@@ -95,8 +94,8 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
   }, [catalog, shownNumber])
 
   const swaps = spot && swapped?.spot === spot ? swapped.swaps : {}
-  const places = piece && spot && size && start && shown
-    ? besideThreads({ piece, at: spot, size, from: start.number, shown: shown.number, swaps })
+  const places = piece && spot && size && shown
+    ? besideThreads({ piece, at: spot, size, shown: shown.number, swaps })
     : []
 
   const usedNumber = spot && used?.spot === spot && piece && hasChoice(piece, used.number, spot) ? used.number : null
@@ -123,7 +122,7 @@ export function usePieceMatch({ match, hex, latestHex, catalog, primary, saved }
       fabric: piece?.correctionOn && piece.correction ? FABRIC_TARGET : null,
       onSwap: (from, to) => {
         const place = places.find(({ thread }) => thread.number === from)
-        if (place) setSwapped({ spot, swaps: { ...swaps, [place.neighbor]: to } })
+        if (place) setSwapped({ spot, swaps: swapNeighbor(swaps, place.neighbor, to) })
       },
     },
     onLabel: (text) => setTyped({ spot, text }),
