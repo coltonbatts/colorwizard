@@ -18,7 +18,7 @@ ColorWizard ships as both a **static web app** (Vercel, `output: 'export'` in pr
 ### How Web vs. Desktop Splits
 - **Home split (`app/page.tsx`):** `COLORWIZARD_DESKTOP=1` (set by `scripts/build-desktop.mjs`, `scripts/tauri-dev.mjs`, and `npm run dev:tauri`) selects `components/HomeSwitch.tsx`, which defers rendering until mount and then opens `CoreWorkbench`. Standard web builds select `components/WebHome.tsx`, pre-rendering `SimpleApp` into static HTML while still falling back to `CoreWorkbench` if opened inside Tauri.
 - **Layout split (`app/layout.tsx`):** `components/desktop/DesktopShellGate.tsx` keeps `TauriAppShell` (project gallery, license check, SQLite sync) out of the web first-load bundle. Web visitors receive `children` directly; desktop builds dynamically load `TauriAppShell` on boot.
-- **Asset paths (`next.config.js`):** `COLORWIZARD_DESKTOP_BUILD=1` sets `assetPrefix: '.'` so Tauri's static export resolves assets relatively.
+- **Asset paths (`next.config.js`):** Tauri serves the static export from the app origin. Use Next's default `/_next/` URLs so nested stylesheets and workers resolve fonts and shared chunks from the same root.
 
 ### Where to Build
 - **Simple web app (`components/simple/`):** The **active feature surface**. Two equal tools chosen on the welcome: **Paint** (single-color analysis, spectral paint recipes, Whole-Picture Paint Plan + exports (printable cards, Procreate `.swatches`), Painting Process, Canvas Setup + painting packet) and **Thread** (DMC Thread Studio / Thread Map).
@@ -103,7 +103,7 @@ npm run unreachable:check    # Fail on new unreferenced source files outside scr
 
 # Production builds
 npm run build                # Static web export to out/
-npm run build:desktop        # Static desktop export to out/ (COLORWIZARD_DESKTOP=1 + relative assets)
+npm run build:desktop        # Static desktop export to out/ (COLORWIZARD_DESKTOP=1 + origin-rooted assets)
 
 # Browser smoke tests (Playwright against a running server)
 npm run smoke:core           # Core Simple flows (welcome, sampling, demo, library, phone Thread view)

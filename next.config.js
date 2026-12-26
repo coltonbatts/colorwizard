@@ -2,7 +2,6 @@ const path = require('path')
 
 /** @type {import('next').NextConfig} */
 const isProd = process.env.NODE_ENV === 'production'
-const isDesktopStaticBuild = process.env.COLORWIZARD_DESKTOP_BUILD === '1'
 const nextConfig = {
   // Keep the workbench visually unobstructed while reviewing in development.
   devIndicators: false,
@@ -31,12 +30,8 @@ const nextConfig = {
     unoptimized: true,
   },
 
-  // Tauri dev loads the app directly from Next's dev server, so default same-origin
-  // asset URLs are the safest option there. Desktop static builds still need relative paths.
-  assetPrefix: isDesktopStaticBuild
-    ? '.'
-    : undefined,
-
+  // Keep Next's origin-rooted /_next/ URLs. Tauri serves the export at the
+  // origin root, while relative URLs resolve inside nested CSS and worker paths.
   // Enable compression for responses
   compress: true,
 
@@ -51,11 +46,6 @@ const nextConfig = {
 
   // Dev-only: reduce spurious ChunkLoadError when the browser is slow to fetch large route chunks.
   webpack: (config, { dev, isServer }) => {
-    // Workers resolve importScripts relative to their own chunk directory.
-    // Keep HTML asset links relative, but load shared chunks from the Tauri origin.
-    if (isDesktopStaticBuild && !dev && !isServer) {
-      config.output.publicPath = '/_next/'
-    }
     if (dev && !isServer) {
       config.output = {
         ...config.output,
