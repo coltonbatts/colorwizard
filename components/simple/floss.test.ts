@@ -24,10 +24,11 @@ const toHex = (linear: number) => {
 }
 
 /** The rendered floss (labels excluded) in linear light: its average color and how bright its top fibers are. */
-function measureSkein(template: FlossTemplate, { data }: ImageData) {
+function measureSkein(template: FlossTemplate, { data }: ImageData, measureTwist = false) {
   let r = 0
   let g = 0
   let b = 0
+  let n = 0
   const luminance: number[] = []
   for (let p = 0; p < template.shade.length; p++) {
     const i = p * 4
@@ -35,13 +36,13 @@ function measureSkein(template: FlossTemplate, { data }: ImageData) {
     r += LINEAR[data[i]]
     g += LINEAR[data[i + 1]]
     b += LINEAR[data[i + 2]]
-    luminance.push(0.2126 * LINEAR[data[i]] + 0.7152 * LINEAR[data[i + 1]] + 0.0722 * LINEAR[data[i + 2]])
+    n++
+    if (measureTwist) luminance.push(0.2126 * LINEAR[data[i]] + 0.7152 * LINEAR[data[i + 1]] + 0.0722 * LINEAR[data[i + 2]])
   }
-  const n = luminance.length
   luminance.sort((x, y) => x - y)
   return {
     hex: `#${[r, g, b].map((v) => toHex(v / n)).join('')}`,
-    brightFibers: luminance[Math.floor(n * 0.95)] / (0.2126 * r / n + 0.7152 * g / n + 0.0722 * b / n),
+    brightFibers: measureTwist ? luminance[Math.floor(n * 0.95)] / (0.2126 * r / n + 0.7152 * g / n + 0.0722 * b / n) : undefined,
   }
 }
 
@@ -68,10 +69,11 @@ describe('colorizeFloss', () => {
   it('keeps the twist visible on black and a softer one on white, like DMC photographs them', () => {
     const shading = (number: string) => {
       const thread = threads.find((t) => t.number === number)!
-      return measureSkein(template, colorizeFloss(template, thread.hex)).brightFibers
+      return measureSkein(template, colorizeFloss(template, thread.hex), true).brightFibers
     }
     expect(shading('310')).toBeGreaterThan(2)
-    expect(shading('White')).toBeGreaterThan(1.1)
-    expect(shading('White')).toBeLessThan(1.4)
+    const white = shading('White')
+    expect(white).toBeGreaterThan(1.1)
+    expect(white).toBeLessThan(1.4)
   })
 })
