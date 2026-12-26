@@ -51,6 +51,11 @@ const nextConfig = {
 
   // Dev-only: reduce spurious ChunkLoadError when the browser is slow to fetch large route chunks.
   webpack: (config, { dev, isServer }) => {
+    // Workers resolve importScripts relative to their own chunk directory.
+    // Keep HTML asset links relative, but load shared chunks from the Tauri origin.
+    if (isDesktopStaticBuild && !dev && !isServer) {
+      config.output.publicPath = '/_next/'
+    }
     if (dev && !isServer) {
       config.output = {
         ...config.output,

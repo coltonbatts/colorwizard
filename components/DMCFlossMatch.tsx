@@ -5,7 +5,7 @@ import { getThreadMatchContext, getDMCColorFamily } from '@/lib/dmcFloss'
 import type { ThreadMatchResult } from '@/lib/dmcFloss'
 import type { ImageValueContext } from '@/lib/dmc/types'
 import { formatCatalogDeltaE00, PICKED_COLOR_DISCLAIMER, VALUE_ANALYSIS_NOTE } from '@/lib/colorSemantics'
-import { computeValueScale, getStepIndex, stepToGray } from '@/lib/valueScale'
+import { computeValueScaleFromSorted, getStepIndex, stepToGray } from '@/lib/valueScale'
 import type { ValueBuffer } from '@/hooks/useImageAnalyzer'
 
 interface DMCFlossMatchProps {
@@ -162,7 +162,7 @@ export default function DMCFlossMatch({ rgb, imageValue, valueBuffer, valueScale
 function ValuePreview({ valueBuffer, valueScaleClip, sampleHex }: { valueBuffer?: ValueBuffer | null; valueScaleClip: number; sampleHex: string }) {
   const [steps, setSteps] = useState<3 | 5 | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const thresholds = useMemo(() => valueBuffer && steps ? computeValueScale(valueBuffer.y, steps, 'Even', valueScaleClip).thresholds : null, [steps, valueBuffer, valueScaleClip])
+  const thresholds = useMemo(() => valueBuffer && steps ? computeValueScaleFromSorted(valueBuffer.sortedLuminances, steps, 'Even', valueScaleClip).thresholds : null, [steps, valueBuffer, valueScaleClip])
 
   useEffect(() => {
     if (!valueBuffer || !thresholds || !canvasRef.current) return

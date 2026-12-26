@@ -41,13 +41,22 @@ export function computeValueScale(
     mode: ValueScaleMode,
     clipPercent: number
 ): ValueScaleResult {
-    const pixelCount = luminances.length;
+    return computeValueScaleFromSorted(new Float32Array(luminances).sort(), numSteps, mode, clipPercent);
+}
+
+/** Read the worker's ascending luminances without copying, mutating or sorting them again. */
+export function computeValueScaleFromSorted(
+    sorted: Float32Array,
+    numSteps: number,
+    mode: ValueScaleMode,
+    clipPercent: number
+): ValueScaleResult {
+    const pixelCount = sorted.length;
     if (pixelCount === 0) {
         return { steps: [], blackPoint: 0, whitePoint: 1, thresholds: [] };
     }
 
     // 1. Compute black/white points via clipping
-    const sorted = new Float32Array(luminances).sort();
     const lowIdx = Math.floor(pixelCount * clipPercent);
     const highIdx = Math.min(pixelCount - 1, Math.ceil(pixelCount * (1 - clipPercent)) - 1);
 
