@@ -3,7 +3,7 @@
  * Handles heavy pixel processing operations off the main thread.
  * Uses Comlink for clean RPC-style communication.
  */
-import { expose } from 'comlink';
+import { expose, transfer } from 'comlink';
 import { rgbToOklabL } from '../color/oklab';
 // Shared with the main thread so the worker's value map cannot drift from the sampler's
 // step boundaries. Both must agree on how a step index becomes a gray.
@@ -131,7 +131,7 @@ function processImageData(
 
     // Compute sorted luminances for percentile calculations
     const sortedLuminances = new Float32Array(yBuffer).sort();
-    const sortedOklabL = new Float32Array(oklabLBuffer).sort();
+    const sortedOklabL = oklabLBuffer.sort();
 
     // Compute histogram (100 bins)
     const histogram = new Array(100).fill(0);
@@ -145,13 +145,17 @@ function processImageData(
         histogram[i] = histogram[i] / maxBin;
     }
 
-    return {
+    // These arrays have no further worker-side consumers. Move them to the UI.
+    return transfer({
         labBuffer: { l: lBuffer, a: aBuffer, b: bBuffer, width, height },
         valueBuffer: { y: yBuffer, width, height },
         sortedLuminances,
         sortedOklabL,
         histogram,
-    };
+    }, [
+        lBuffer.buffer, aBuffer.buffer, bBuffer.buffer, yBuffer.buffer,
+        sortedLuminances.buffer, sortedOklabL.buffer,
+    ]);
 }
 
 export interface ValueScaleResult {
@@ -237,7 +241,7 @@ function generateValueMapData(
         data[idx + 3] = 255;
     }
 
-    return data;
+    return transfer(data, [data.buffer]);
 }
 
 // Highlight overlay constants
@@ -294,7 +298,7 @@ function generateHighlightOverlay(
         // Non-matching pixels remain transparent (default 0)
     }
 
-    return data;
+    return transfer(data, [data.buffer]);
 }
 
 /**
@@ -329,7 +333,7 @@ function generateImprimatura(
         data[idx + 3] = 100; // ~40% opacity
     }
 
-    return data;
+    return transfer(data, [data.buffer]);
 }
 
 /**
@@ -362,7 +366,7 @@ function generateValueBlockIn(
         data[idx + 3] = 255;
     }
 
-    return data;
+    return transfer(data, [data.buffer]);
 }
 
 /**
@@ -411,7 +415,7 @@ function generateLocalColor(
         }
     }
 
-    return data;
+    return transfer(data, [data.buffer]);
 }
 
 /**
@@ -453,7 +457,7 @@ function generateSpectralGlaze(
         }
     }
 
-    return data;
+    return transfer(data, [data.buffer]);
 }
 
 // Expose API to main thread via Comlink

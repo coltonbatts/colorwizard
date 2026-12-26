@@ -5,10 +5,10 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { type Remote } from 'comlink';
+import { transfer, type Remote } from 'comlink';
 import { getImageProcessorWorker } from '@/lib/workers';
 import type { ImageProcessorWorker } from '@/lib/workers/imageProcessor.worker';
-import { computeValueScale, ValueScaleResult } from '@/lib/valueScale';
+import { computeValueScaleFromSorted, ValueScaleResult } from '@/lib/valueScale';
 import { ValueScaleSettings } from '@/lib/types/valueScale';
 import { DEFAULT_VALUE_STEP_COUNT } from '@/lib/valueMode';
 import { computeScaledDimensions, MAX_SOURCE_DIM } from '@/lib/imagePipeline';
@@ -24,6 +24,7 @@ export interface LabBuffer {
 
 export interface ValueBuffer {
     y: Float32Array;
+    sortedLuminances: Float32Array;
     width: number;
     height: number;
 }
@@ -84,7 +85,7 @@ export function useImageAnalyzer(
 ): UseImageAnalyzerReturn {
     const [labBuffer, setLabBuffer] = useState<LabBuffer | null>(null);
     const [valueBuffer, setValueBuffer] = useState<ValueBuffer | null>(null);
-    const [sortedLuminances, setSortedLuminances] = useState<Float32Array | null>(null);
+    const sortedLuminances = valueBuffer?.sortedLuminances ?? null;
     const [sortedOklabL, setSortedOklabL] = useState<Float32Array | null>(null);
     const [valueScaleResult, setValueScaleResult] = useState<ValueScaleResult | null>(null);
     const [histogramBins, setHistogramBins] = useState<number[]>([]);
@@ -120,7 +121,6 @@ export function useImageAnalyzer(
         if (!image || imgWidth === 0 || imgHeight === 0) {
             setLabBuffer(null);
             setValueBuffer(null);
-            setSortedLuminances(null);
             setSortedOklabL(null);
             setValueScaleResult(null);
             setHistogramBins([]);
@@ -165,7 +165,8 @@ export function useImageAnalyzer(
                     setTimeout(() => reject(new Error('Image processor worker timed out')), 10000)
                 );
                 const result = await Promise.race([
-                    worker.processImageData(imageData.data, width, height),
+                    // Only this one-shot readback can be detached. Overlay inputs stay UI-owned.
+                    worker.processImageData(transfer(imageData.data, [imageData.data.buffer]), width, height),
                     timeout,
                 ]);
 
@@ -175,8 +176,7 @@ export function useImageAnalyzer(
                 }
 
                 setLabBuffer(result.labBuffer);
-                setValueBuffer(result.valueBuffer);
-                setSortedLuminances(result.sortedLuminances);
+                setValueBuffer({ ...result.valueBuffer, sortedLuminances: result.sortedLuminances });
                 setSortedOklabL(result.sortedOklabL);
                 setHistogramBins(result.histogram);
 
@@ -192,30 +192,18 @@ export function useImageAnalyzer(
 
     }, [image]);
 
-    // Recompute value scale when settings change
-    useEffect(() => {
-        if (!valueBuffer) return;
-
-        const result = computeValueScale(
-            valueBuffer.y,
-            valueScaleSteps,
-            valueScaleMode,
-            valueScaleClip
-        );
-        setValueScaleResult(result);
-    }, [valueBuffer, valueScaleSteps, valueScaleMode, valueScaleClip]);
-
     const recomputeValueScale = useCallback(() => {
-        if (!valueBuffer) return;
+        if (!sortedLuminances) return;
 
-        const result = computeValueScale(
-            valueBuffer.y,
+        setValueScaleResult(computeValueScaleFromSorted(
+            sortedLuminances,
             valueScaleSteps,
             valueScaleMode,
             valueScaleClip
-        );
-        setValueScaleResult(result);
-    }, [valueBuffer, valueScaleSteps, valueScaleMode, valueScaleClip]);
+        ));
+    }, [sortedLuminances, valueScaleSteps, valueScaleMode, valueScaleClip]);
+
+    useEffect(recomputeValueScale, [recomputeValueScale]);
 
     // Generate value map overlay data in worker
     const generateValueMapData = useCallback(async (thresholds: number[]): Promise<Uint8ClampedArray | null> => {
