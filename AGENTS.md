@@ -19,6 +19,13 @@ npm test                 # Run all Vitest tests (use `npm test -- --run` for the
 npm test -- <path>       # Run specific test file
 npm test -- --watch      # Watch mode (tests are `lib/**/*.test.ts` and `components/**/*.test.ts` only; JSX renders with the automatic runtime, see vitest.config.ts)
 
+# Browser checks on a busy machine
+# Serve the web export first. Use one browser runner for the affected groups.
+COLORWIZARD_FLOWS=thread,piece npm run smoke:core
+# After npm run build:creative, select just the affected tools during development.
+npm run smoke:creative -- strata edition
+# Run the full relevant suites before release. Avoid concurrent runners writing the same artifacts.
+
 # Quality
 npm run lint             # ESLint
 npm run typecheck        # tsc for the app, then tsconfig.test.json for the test files too (CI runs this)
