@@ -315,7 +315,8 @@ async function big(app, files) {
 const wanted = process.argv.slice(2)
 const names = wanted.length ? wanted : Object.keys(flows)
 let failed = 0
-await Promise.all(names.map(async (name) => {
+// Keep only one tool and its large-file check resident at a time.
+for (const name of names) {
   const began = Date.now()
   try {
     const [t, b] = await Promise.all([flows[name](), big(name, name === 'continuity' ? [large, darker] : large)])
@@ -328,8 +329,11 @@ await Promise.all(names.map(async (name) => {
   } catch (e) {
     failed++
     console.error(`FAIL ${name}: ${e.stack ?? e}`)
+  } finally {
+    // This browser belongs to the serial loop, including partially started flows.
+    await Promise.all(browser.contexts().map(context => context.close()))
   }
-}))
+}
 await browser.close()
 server.close()
 await writeFile(path.join(out, 'results.json'), JSON.stringify(notes, null, 2))

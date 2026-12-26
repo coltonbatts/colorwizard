@@ -1617,19 +1617,24 @@ const flows = {
   collections: [() => collectionsFlow('desktop-1440', desktop), () => collectionsFlow('phone-390', phone)],
   backup: [() => backupFlow('desktop-1440', desktop), () => backupFlow('phone-390', phone)],
   thread: [() => threadFlow('phone-390', phone), () => threadFlow('phone-320', smallPhone)],
-  // Side by side, each in a browser context of its own.
-  piece: [async () => { await drawPiecePicture(); await Promise.all([
-    pieceZoomFlow('desktop-1440', desktop), pieceZoomFlow('phone-390', phone),
-    pieceFlow('desktop-1440', desktop), pieceFlow('phone-390', phone),
-    pieceBesideFlow('desktop-1440', desktop), pieceBesideFlow('phone-390', phone), pieceBesideFlow('phone-320', smallPhone),
-    pieceBackupFlow('desktop-1440', desktop),
-  ]) }],
+  // Use the serial runner so eight browser contexts never compete for page loads.
+  piece: [
+    drawPiecePicture,
+    () => pieceZoomFlow('desktop-1440', desktop),
+    () => pieceZoomFlow('phone-390', phone),
+    () => pieceFlow('desktop-1440', desktop),
+    () => pieceFlow('phone-390', phone),
+    () => pieceBesideFlow('desktop-1440', desktop),
+    () => pieceBesideFlow('phone-390', phone),
+    () => pieceBesideFlow('phone-320', smallPhone),
+    () => pieceBackupFlow('desktop-1440', desktop),
+  ],
   storage: [storageFailures],
   boundaries: [imageAndSolverBoundaries],
   artwork: [() => artworkUpload(false), () => artworkUpload(true)],
   workbench: [() => workbenchFlow(false), () => workbenchFlow(true)],
 }
-// COLORWIZARD_FLOWS=demo,sections runs only those, so groups can run side by side (give each its own artifacts folder).
+// COLORWIZARD_FLOWS=demo,sections runs only those, in sequence using a single browser.
 const chosen = process.env.COLORWIZARD_FLOWS ? process.env.COLORWIZARD_FLOWS.split(',') : Object.keys(flows)
 for (const flow of chosen) assert.ok(flows[flow], `Unknown flow ${flow}`)
 
