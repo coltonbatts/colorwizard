@@ -17,7 +17,7 @@ import * as cleanup from './cleanup'
 import * as color from './color'
 import * as contours from './contours'
 import { ciede2000 } from './deltaE'
-import { distanceToOtherLabels, thinSpots } from './distance'
+import { distanceInside, distanceToOtherLabels, thinSpots } from './distance'
 import { bandsFromThresholds, bandThresholds, blurMasked, valueBands, valueMap } from './field'
 import * as field from './field'
 import * as histogram from './histogram'
@@ -197,6 +197,26 @@ describe('tonal bands', () => {
 })
 
 describe('regions and distances', () => {
+  it('matches exhaustive nearest-outside distances on small masks with both frame rules', () => {
+    for (const [w, h] of [[1, 4], [4, 1], [3, 3]]) {
+      for (let mask = 0; mask < 2 ** (w * h); mask++) {
+        const inside = (i: number) => Boolean(mask & (1 << i))
+        for (const open of [false, true]) {
+          const expected = Float32Array.from({ length: w * h }, (_, i) => {
+            const x = i % w
+            const y = Math.floor(i / w)
+            let nearest = open ? Math.sqrt(1e9) : Math.min(x + 1, w - x, y + 1, h - y)
+            for (let j = 0; j < w * h; j++) {
+              if (!inside(j)) nearest = Math.min(nearest, Math.hypot(x - j % w, y - Math.floor(j / w)))
+            }
+            return nearest
+          })
+          expect(distanceInside(inside, w, h, open)).toEqual(expected)
+        }
+      }
+    }
+  })
+
   it('numbers connected regions, apart from transparency and corner touches', () => {
     const labels = Uint8Array.from([
       0, 0, 1, 1,

@@ -31,30 +31,35 @@ function edt1d(f: Float64Array, n: number, out: Float64Array, v: Int32Array, z: 
  * unless `openFrame` is set, in which case the frame is no edge at all.
  */
 export function distanceInside(inside: (pixel: number) => boolean, width: number, height: number, openFrame = false): Float32Array {
-    const w = width + 2
-    const h = height + 2
-    const grid = new Float64Array(w * h)
-    if (openFrame) grid.fill(FAR)
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) grid[(y + 1) * w + x + 1] = inside(y * width + x) ? FAR : 0
-
-    const n = Math.max(w, h)
-    const line = new Float64Array(n)
-    const out = new Float64Array(n)
-    const v = new Int32Array(n)
-    const z = new Float64Array(n + 1)
-    for (let x = 0; x < w; x++) {
-        for (let y = 0; y < h; y++) line[y] = grid[y * w + x]
-        edt1d(line, h, out, v, z)
-        for (let y = 0; y < h; y++) grid[y * w + x] = out[y]
-    }
-    for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) line[x] = grid[y * w + x]
-        edt1d(line, w, out, v, z)
-        for (let x = 0; x < w; x++) grid[y * w + x] = out[x]
-    }
-
+    // Binary input lets us find the nearest outside pixel in each column with two
+    // linear sweeps. Store integer steps in the result buffer until the row pass.
     const dist = new Float32Array(width * height)
-    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) dist[y * width + x] = inside(y * width + x) ? Math.sqrt(grid[(y + 1) * w + x + 1]) : 0
+    const edge = openFrame ? Infinity : 1
+    for (let i = 0; i < dist.length; i++) {
+        if (inside(i)) dist[i] = i < width ? edge : dist[i - width] + 1
+    }
+    for (let i = dist.length - 1; i >= 0; i--) {
+        const below = i + width < dist.length ? dist[i + width] + 1 : edge
+        if (below < dist[i]) dist[i] = below
+    }
+
+    // Square in double precision. FAR preserves the original finite cap even
+    // for an open frame with no outside pixels. Only the row needs padding.
+    const w = width + 2
+    const line = new Float64Array(w)
+    line[0] = line[w - 1] = openFrame ? FAR : 0
+    const out = new Float64Array(w)
+    const v = new Int32Array(w)
+    const z = new Float64Array(w + 1)
+    for (let y = 0; y < height; y++) {
+        const row = y * width
+        for (let x = 0; x < width; x++) {
+            const steps = dist[row + x]
+            line[x + 1] = Math.min(FAR, steps * steps)
+        }
+        edt1d(line, w, out, v, z)
+        for (let x = 0; x < width; x++) dist[row + x] = Math.sqrt(out[x + 1])
+    }
     return dist
 }
 
