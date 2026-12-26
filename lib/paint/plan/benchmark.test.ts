@@ -95,11 +95,17 @@ describe('plan invariants (any algorithm)', () => {
     }, 30000)
 })
 
+// Both suites read the same deterministic plans. Keep setup lazy for filtered runs.
+let corePlans: Promise<PlanRow[]> | undefined
+function coreLibraryPlans() {
+    return corePlans ??= runBenchmark(images, [5, 8, 12], PLANNERS.library, contextFor('core6'))
+}
+
 describe('web default palette (the Core six plus Burnt Sienna)', () => {
     let core: PlanRow[] = []
     let web: PlanRow[] = []
     beforeAll(async () => {
-        core = await runBenchmark(images, [8, 12], PLANNERS.library, contextFor('core6'))
+        core = await coreLibraryPlans()
         web = await runBenchmark(images, [8, 12], PLANNERS.library, contextFor('web'))
     }, 180000)
 
@@ -128,7 +134,7 @@ describe('library planner (the current algorithm)', () => {
     let rows: PlanRow[] = []
     let scratchRows: PlanRow[] = []
     beforeAll(async () => {
-        rows = await runBenchmark(images, [5, 8, 12], PLANNERS.library, contextFor('core6'))
+        rows = await coreLibraryPlans()
         scratchRows = await runBenchmark(images, [5, 8], PLANNERS['library-scratch'], contextFor('core6'))
     }, 180000)
 
