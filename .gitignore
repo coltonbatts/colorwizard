@@ -45,3 +45,6 @@ STRIPE_LIVE_KEYS.md
 /creative/dist/
 /creative/desktop/*/target/
 /creative/desktop/*/gen/
+
+# Local agent worktrees are independent checkouts.
+/.claude/worktrees/
