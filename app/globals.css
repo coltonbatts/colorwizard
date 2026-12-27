@@ -373,6 +373,13 @@ code,
   background: var(--paper-shell);
 }
 
+/* The desktop app puts a project bar above the workbench. Fill what is left, not the whole
+   window, or the bottom edge (including Save Color) is cut off. */
+.tauri-project-shell .workbench-shell,
+.tauri-project-shell .mobile-core-shell { height: 100%; min-height: 0; }
+.tauri-project-shell .desktop-empty-swiss { display: flex; flex-direction: column; }
+.tauri-project-shell .desktop-empty-swiss .splash-grid-stage { min-height: 0; flex: 1; }
+
 .painter-desktop-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 420px;
