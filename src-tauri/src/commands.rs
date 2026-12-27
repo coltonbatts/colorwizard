@@ -417,18 +417,20 @@ async fn load_palettes_in_pool(pool: &SqlitePool, project_id: i64) -> Result<Str
     let result: Vec<serde_json::Value> = rows
         .iter()
         .map(|r| {
-            serde_json::json!({
+            let colors: Vec<serde_json::Value> =
+                serde_json::from_str(&r.get::<String, _>("colors"))
+                    .map_err(|e| format!("invalid stored palette colors: {e}"))?;
+            Ok(serde_json::json!({
                 "id": r.get::<String, _>("palette_id"),
                 "name": r.get::<String, _>("name"),
                 "isActive": r.get::<i64, _>("is_active") == 1,
                 "isDefault": r.get::<i64, _>("is_default") == 1,
-                "colors": serde_json::from_str::<serde_json::Value>(&r.get::<String, _>("colors"))
-                    .unwrap_or_else(|_| serde_json::json!([]))
-            })
+                "colors": colors
+            }))
         })
-        .collect();
+        .collect::<Result<_, String>>()?;
 
-    Ok(serde_json::to_string(&result).unwrap_or_else(|_| "[]".into()))
+    serde_json::to_string(&result).map_err(|e| e.to_string())
 }
 
 async fn save_pinned_colors_in_pool(
@@ -497,7 +499,7 @@ async fn load_pinned_colors_in_pool(pool: &SqlitePool, project_id: i64) -> Resul
         })
         .collect();
 
-    Ok(serde_json::to_string(&result).unwrap_or_else(|_| "[]".into()))
+    serde_json::to_string(&result).map_err(|e| e.to_string())
 }
 
 #[allow(non_snake_case)]
@@ -974,6 +976,13 @@ mod tests {
             assert_eq!(parsed[0]["isActive"], true);
             assert_eq!(parsed[0]["colors"], serde_json::json!(["#FFFFFF", "#000000"]));
         }
+
+        sqlx::query("UPDATE palettes SET colors = 'broken' WHERE project_id = ?")
+            .bind(project_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        assert!(load_palettes_in_pool(pool, project_id).await.is_err());
     }
 
     #[tokio::test]

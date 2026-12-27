@@ -92,12 +92,14 @@ export function useProject() {
 function DesktopProjectFrame({
   project,
   isLoading,
+  loadFailed,
   onBackToProjects,
   status,
   children,
 }: {
   project: ProjectInfo | null
   isLoading: boolean
+  loadFailed: boolean
   onBackToProjects: () => void
   status?: string
   children: ReactNode
@@ -132,9 +134,11 @@ function DesktopProjectFrame({
         {isLoading ? (
           <div className="flex h-full items-center justify-center">
             <div className="w-full max-w-sm border-t border-ink pt-4">
-              <p className="text-section">Loading project</p>
+              <p className="text-section">{loadFailed ? 'Couldn’t open project' : 'Loading project'}</p>
               <p className="mt-2 text-xl font-semibold">{project?.name ?? 'Project workspace'}</p>
-              {status ? (
+              {loadFailed ? (
+                <p role="alert" className="mt-2 text-sm">Saving is off. Return to Projects and reopen this project to try again.</p>
+              ) : status ? (
                 <p className="mt-2 text-sm text-ink-secondary">{status}</p>
               ) : null}
             </div>
@@ -267,6 +271,7 @@ export default function TauriAppShell({ children }: { children: ReactNode }) {
   const [dbRetryTick, setDbRetryTick] = useState(0)
   const [launchResolved, setLaunchResolved] = useState(!isDesktopApp())
   const [activeProject, setActiveProject] = useState<ProjectInfo | null>(null)
+  const [failedProjectId, setFailedProjectId] = useState<number | null>(null)
   const [hydratedProjectId, setHydratedProjectId] = useState<number | null>(null)
   const [activationStatus, setActivationStatus] = useState('Verifying this copy before opening your studio.')
   const [databaseStatus, setDatabaseStatus] = useState('Opening the local project database.')
@@ -431,6 +436,7 @@ export default function TauriAppShell({ children }: { children: ReactNode }) {
   }, [])
   const handleSeedConsumed = useCallback(() => setSeedReferencePath(null), [])
   const handleBackToProjects = () => {
+    setSeedReferencePath(null)
     setHydratedProjectId(null)
     setActiveProject(null)
     setActiveProjectId(null)
@@ -554,6 +560,7 @@ export default function TauriAppShell({ children }: { children: ReactNode }) {
 
     if (activeProjectId === null) {
       setActiveProject(null)
+      setFailedProjectId(null)
       setHydratedProjectId(null)
       return
     }
@@ -647,6 +654,7 @@ export default function TauriAppShell({ children }: { children: ReactNode }) {
             <TauriPersistence
               projectId={activeProjectId}
               onReady={handleProjectReady}
+              onLoadFailed={setFailedProjectId}
               seedReferenceAbsolutePath={seedReferencePath}
               onSeedReferenceConsumed={handleSeedConsumed}
               persistenceDisabled={persistenceDisabled}
@@ -654,6 +662,7 @@ export default function TauriAppShell({ children }: { children: ReactNode }) {
             <DesktopProjectFrame
               project={activeProject}
               isLoading={hydratedProjectId !== activeProjectId}
+              loadFailed={failedProjectId === activeProjectId}
               status={projectStatus}
               onBackToProjects={handleBackToProjects}
             >

@@ -19,6 +19,8 @@ import { useCanvasStore } from '@/lib/store/useCanvasStore'
 import { useLayoutStore } from '@/lib/store/useLayoutStore'
 import { DEFAULT_PALETTE, type Palette } from '@/lib/types/palette'
 import { DEFAULT_CANVAS_SETTINGS, type CanvasSettings } from '@/lib/types/canvas'
+import { rgbToHsl } from '@/lib/color/conversions'
+import { generatePaintRecipe } from '@/lib/colorMixer'
 import type { PinnedColor } from '@/lib/types/pinnedColor'
 import { DEFAULT_VALUE_SCALE_SETTINGS, type ValueScaleSettings } from '@/lib/types/valueScale'
 import { isDesktopApp } from '@/lib/desktop/detect'
@@ -36,6 +38,7 @@ import {
 
 interface TauriPersistenceProps {
   projectId: number | null
+  onLoadFailed?: (projectId: number) => void
   onReady?: (projectId: number) => void
   /** When opening a brand-new project from the library with a file already chosen, seed the canvas once after hydrate. */
   seedReferenceAbsolutePath?: string | null
@@ -231,18 +234,23 @@ function sanitizePaintPaletteState(value: unknown): PersistedPaintPaletteState {
   }
 }
 
-function sanitizePinnedColors(value: unknown): PinnedColor[] {
-  if (!Array.isArray(value)) return []
-
-  return value.filter((color): color is PinnedColor => {
-    return (
-      typeof color === 'object' &&
-      color !== null &&
-      typeof color.id === 'string' &&
-      typeof color.hex === 'string' &&
-      typeof color.label === 'string'
-    )
-  })
+// SQLite stores notes, not the full UI pin. Never silently drop an unreadable row.
+function hydratePin(row: unknown): PinnedColor {
+  const pin = row as Partial<PinnedColor> & { notes?: string }
+  const rgb = pin?.rgb
+  if (typeof pin?.id !== 'string' || typeof pin.hex !== 'string' ||
+      !rgb || ![rgb.r, rgb.g, rgb.b].every(Number.isFinite)) {
+    throw new Error('Invalid pinned color')
+  }
+  const hsl = pin.hsl ?? rgbToHsl(rgb.r, rgb.g, rgb.b)
+  return {
+    ...pin, id: pin.id, hex: pin.hex, rgb, hsl,
+    label: pin.label ?? (pin.notes || pin.hex),
+    timestamp: pin.timestamp ?? 0,
+    spectralRecipe: pin.spectralRecipe ?? null,
+    fallbackRecipe: pin.fallbackRecipe ?? generatePaintRecipe(hsl),
+    dmcMatches: pin.dmcMatches ?? [],
+  }
 }
 
 interface PersistedProjectSnapshot {
@@ -337,19 +345,18 @@ async function loadProjectSetting<T>(
   sanitize: (value: unknown) => T,
 ): Promise<T> {
   const raw = await getAppSetting(projectSettingKey(projectId, key))
-  if (!raw) return sanitize(undefined)
-
-  try {
-    return sanitize(JSON.parse(raw))
-  } catch (error) {
-    console.error(`[Tauri] Failed to parse ${key}:`, error)
-    return sanitize(undefined)
+  if (raw === null) return sanitize(undefined)
+  const value: unknown = JSON.parse(raw)
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Invalid project setting: ${key}`)
   }
+  return sanitize(value)
 }
 
 export default function TauriPersistence({
   projectId,
   onReady,
+  onLoadFailed,
   seedReferenceAbsolutePath,
   onSeedReferenceConsumed,
   persistenceDisabled = false,
@@ -457,6 +464,7 @@ export default function TauriPersistence({
   useEffect(() => {
     if (!isDesktopApp()) return
 
+    hydratedProjectIdRef.current = null
     if (projectId === null) {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
       setHydratedProjectId(null)
@@ -489,97 +497,57 @@ export default function TauriPersistence({
     let cancelled = false
 
     const hydrateProject = async () => {
-      await Promise.allSettled([
-        loadPalettes(projectId)
-          .then((raw: unknown[]) => {
-            if (!Array.isArray(raw) || raw.length === 0) {
-              usePaletteStore.setState({ palettes: [DEFAULT_PALETTE] })
-              return
-            }
-
-            const loaded = raw.map((p: unknown) => {
-              const obj = p as Record<string, unknown>
-              return {
-                id: (obj.id as string) || 'default',
-                name: (obj.name as string) || 'Palette',
-                colors: Array.isArray(obj.colors) ? obj.colors : [],
-                isActive: obj.isActive === true,
-                isDefault: obj.isDefault === true,
-                createdAt: (obj.createdAt as number) || 0,
-              }
-            })
-
-            usePaletteStore.setState({ palettes: loaded })
-            console.log('[Tauri] Loaded', loaded.length, 'palettes')
-          })
-          .catch((err) => {
-            console.error('[Tauri] Failed to load palettes:', err)
-          }),
-        loadPinnedColors(projectId)
-          .then((colors) => {
-            const pinnedColorState = sanitizePinnedColors(colors)
-            useSessionStore.setState({ pinnedColors: pinnedColorState })
-            console.log('[Tauri] Loaded', pinnedColorState.length, 'pinned colors')
-          })
-          .catch((err) => {
-            console.error('[Tauri] Failed to load pinned colors:', err)
-          }),
-        loadProjectSetting(projectId, 'canvas', sanitizeCanvasState)
-          .then((canvasState) => {
-            useCanvasStore.setState({
-              image: null,
-              referenceImage: canvasState.referenceImage,
-              surfaceImage: canvasState.surfaceImage,
-              surfaceBounds: canvasState.surfaceBounds,
-              referenceOpacity: canvasState.referenceOpacity,
-              referenceLocked: canvasState.referenceLocked,
-              referenceTransform: canvasState.referenceTransform,
-              valueScaleSettings: canvasState.valueScaleSettings,
-              activeValueBandIndex: canvasState.activeValueBandIndex,
-              histogramBins: [],
-              valueScaleResult: null,
-              breakdownValue: 0,
-              canvasSettings: canvasState.canvasSettings,
-            })
-            console.log('[Tauri] Loaded canvas workspace state')
-          })
-          .catch((err) => {
-            console.error('[Tauri] Failed to load canvas state:', err)
-          }),
-        loadProjectSetting(projectId, 'calibration', sanitizeCalibrationState)
-          .then((calibrationState) => {
-            useCalibrationStore.setState({
-              calibration: calibrationState.calibration,
-              calibrationStale: calibrationState.calibration ? isCalibrationStale(calibrationState.calibration) : false,
-              measurementLayer: calibrationState.measurementLayer,
-              rulerGridEnabled: calibrationState.rulerGridEnabled,
-              rulerGridSpacing: calibrationState.rulerGridSpacing,
-              gridOpacity: calibrationState.gridOpacity,
-            })
-            console.log('[Tauri] Loaded calibration state')
-          })
-          .catch((err) => {
-            console.error('[Tauri] Failed to load calibration:', err)
-          }),
-        loadProjectSetting(projectId, 'layout', sanitizeLayoutState)
-          .then((layoutState) => {
-            useLayoutStore.setState(layoutState)
-            console.log('[Tauri] Loaded layout settings')
-          })
-          .catch((err: unknown) => {
-            console.error('[Tauri] Failed to load layout:', err)
-          }),
-        loadProjectSetting(projectId, 'paintPalette', sanitizePaintPaletteState)
-          .then((paintPaletteState) => {
-            usePaintPaletteStore.getState().hydratePersistedState(paintPaletteState)
-            console.log('[Tauri] Loaded paint palette state')
-          })
-          .catch((err) => {
-            console.error('[Tauri] Failed to load paint palette state:', err)
-          }),
+      // Only a complete read may enable autosave or the exit flush. Missing rows are valid.
+      const [raw, colors, canvasState, calibrationState, layoutState, paintPaletteState] = await Promise.all([
+        loadPalettes(projectId),
+        loadPinnedColors(projectId),
+        loadProjectSetting(projectId, 'canvas', sanitizeCanvasState),
+        loadProjectSetting(projectId, 'calibration', sanitizeCalibrationState),
+        loadProjectSetting(projectId, 'layout', sanitizeLayoutState),
+        loadProjectSetting(projectId, 'paintPalette', sanitizePaintPaletteState),
       ])
-
       if (cancelled) return
+
+      const palettes = raw.map((p) => {
+        const obj = p as Record<string, unknown>
+        if (!Array.isArray(obj.colors)) throw new Error('Invalid palette colors')
+        return {
+          id: (obj.id as string) || 'default',
+          name: (obj.name as string) || 'Palette',
+          colors: obj.colors,
+          isActive: obj.isActive === true,
+          isDefault: obj.isDefault === true,
+          createdAt: (obj.createdAt as number) || 0,
+        }
+      })
+      const pinnedColors = colors.map(hydratePin)
+      usePaletteStore.setState({ palettes: palettes.length ? palettes : [DEFAULT_PALETTE] })
+      useSessionStore.setState({ pinnedColors })
+      useCanvasStore.setState({
+        image: null,
+        referenceImage: canvasState.referenceImage,
+        surfaceImage: canvasState.surfaceImage,
+        surfaceBounds: canvasState.surfaceBounds,
+        referenceOpacity: canvasState.referenceOpacity,
+        referenceLocked: canvasState.referenceLocked,
+        referenceTransform: canvasState.referenceTransform,
+        valueScaleSettings: canvasState.valueScaleSettings,
+        activeValueBandIndex: canvasState.activeValueBandIndex,
+        histogramBins: [],
+        valueScaleResult: null,
+        breakdownValue: 0,
+        canvasSettings: canvasState.canvasSettings,
+      })
+      useCalibrationStore.setState({
+        calibration: calibrationState.calibration,
+        calibrationStale: calibrationState.calibration ? isCalibrationStale(calibrationState.calibration) : false,
+        measurementLayer: calibrationState.measurementLayer,
+        rulerGridEnabled: calibrationState.rulerGridEnabled,
+        rulerGridSpacing: calibrationState.rulerGridSpacing,
+        gridOpacity: calibrationState.gridOpacity,
+      })
+      useLayoutStore.setState(layoutState)
+      usePaintPaletteStore.getState().hydratePersistedState(paintPaletteState)
 
       const pathToSeed = pendingSeedPathRef.current
       pendingSeedPathRef.current = null
@@ -595,12 +563,16 @@ export default function TauriPersistence({
       onReady?.(projectId)
     }
 
-    hydrateProject()
+    hydrateProject().catch((error) => {
+      if (cancelled) return
+      console.error('[Tauri] Project load failed. Saving disabled.', error)
+      onLoadFailed?.(projectId)
+    })
 
     return () => {
       cancelled = true
     }
-  }, [onReady, onSeedReferenceConsumed, persistenceDisabled, projectId, resetProjectState])
+  }, [onLoadFailed, onReady, onSeedReferenceConsumed, persistenceDisabled, projectId, resetProjectState])
 
   const persistedSnapshot = useMemo<PersistedProjectSnapshot>(
     () => ({
@@ -666,7 +638,7 @@ export default function TauriPersistence({
   )
 
   useEffect(() => {
-    if (!persistenceActive || hydratedProjectId === null) {
+    if (!persistenceActive || hydratedProjectId === null || hydratedProjectId !== projectId) {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
       return
     }
@@ -676,7 +648,7 @@ export default function TauriPersistence({
     saveTimeoutRef.current = setTimeout(() => {
       persistDesktopProjectState(hydratedProjectId, persistedSnapshot)
     }, 500)
-  }, [hydratedProjectId, persistedSnapshot, persistenceActive])
+  }, [hydratedProjectId, persistedSnapshot, persistenceActive, projectId])
 
   const flushPendingSave = useCallback(() => {
     if (saveTimeoutRef.current) {
