@@ -81,13 +81,19 @@ struct ParsedPinnedColor {
     sort_order: i64,
 }
 
+// SQLite's JSON functions fail the whole query on malformed text, so one unreadable canvas
+// setting would hide every project. Check it first and fall back to no thumbnail.
 const PROJECT_LIST_SQL: &str = "
     SELECT
         p.id,
         p.name,
         p.created_at,
         p.modified_at,
-        COALESCE(NULLIF(p.thumbnail, ''), json_extract(a.value, '$.referenceImage')) AS thumbnail
+        COALESCE(NULLIF(p.thumbnail, ''), CASE WHEN json_valid(a.value) THEN
+            CASE json_type(a.value, '$.referenceImage')
+                WHEN 'text' THEN json_extract(a.value, '$.referenceImage')
+            END
+        END) AS thumbnail
     FROM projects p
     LEFT JOIN app_settings a ON a.key = ('project:' || p.id || ':canvas')
     ORDER BY p.modified_at DESC
@@ -98,7 +104,11 @@ const PROJECT_BY_ID_SQL: &str = "
         p.name,
         p.created_at,
         p.modified_at,
-        COALESCE(NULLIF(p.thumbnail, ''), json_extract(a.value, '$.referenceImage')) AS thumbnail
+        COALESCE(NULLIF(p.thumbnail, ''), CASE WHEN json_valid(a.value) THEN
+            CASE json_type(a.value, '$.referenceImage')
+                WHEN 'text' THEN json_extract(a.value, '$.referenceImage')
+            END
+        END) AS thumbnail
     FROM projects p
     LEFT JOIN app_settings a ON a.key = ('project:' || p.id || ':canvas')
     WHERE p.id = ?
@@ -983,6 +993,47 @@ mod tests {
             .await
             .unwrap();
         assert!(load_palettes_in_pool(pool, project_id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn unreadable_canvas_setting_never_hides_projects() {
+        let tmp = TempDbPath::new("project_list");
+        let db = DbState::new();
+        let pool = db
+            .get_or_init_at(&tmp.db_file)
+            .await
+            .expect("init shared pool");
+        let healthy = create_project(pool, "Healthy").await;
+        let damaged = create_project(pool, "Damaged").await;
+        let set_canvas = |id: i64, value: &'static str| {
+            sqlx::query("INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)")
+                .bind(format!("project:{id}:canvas"))
+                .bind(value)
+                .execute(pool)
+        };
+        set_canvas(healthy, r#"{"referenceImage":"/tmp/ref.png"}"#)
+            .await
+            .unwrap();
+
+        for bad in ["{broken", "", "[1]", r#"{"referenceImage":7}"#] {
+            set_canvas(damaged, bad).await.unwrap();
+
+            let listed = sqlx::query_as::<_, ProjectInfo>(PROJECT_LIST_SQL)
+                .fetch_all(pool)
+                .await
+                .unwrap_or_else(|e| panic!("list projects with canvas {bad:?}: {e}"));
+            assert_eq!(listed.len(), 2);
+            let thumbnail = |id| listed.iter().find(|p| p.id == id).unwrap().thumbnail.clone();
+            assert_eq!(thumbnail(healthy).as_deref(), Some("/tmp/ref.png"));
+            assert_eq!(thumbnail(damaged), None);
+
+            let opened = sqlx::query_as::<_, ProjectInfo>(PROJECT_BY_ID_SQL)
+                .bind(damaged)
+                .fetch_one(pool)
+                .await
+                .unwrap_or_else(|e| panic!("open project with canvas {bad:?}: {e}"));
+            assert_eq!(opened.name, "Damaged");
+        }
     }
 
     #[tokio::test]
