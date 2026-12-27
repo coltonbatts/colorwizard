@@ -223,7 +223,9 @@ export async function savePalettes(projectId: number, palettes: unknown[]): Prom
 
 export async function loadPalettes(projectId: number): Promise<unknown[]> {
   const result = await invoke('cw_load_palettes', withProjectId(projectId)) as string
-  try { return JSON.parse(result) } catch { return [] }
+  const rows: unknown = JSON.parse(result)
+  if (!Array.isArray(rows)) throw new Error('Invalid project list')
+  return rows
 }
 
 export async function savePinnedColors(projectId: number, colors: unknown[]): Promise<string> {
@@ -237,7 +239,9 @@ export async function savePinnedColors(projectId: number, colors: unknown[]): Pr
 
 export async function loadPinnedColors(projectId: number): Promise<unknown[]> {
   const result = await invoke('cw_load_pinned_colors', withProjectId(projectId)) as string
-  try { return JSON.parse(result) } catch { return [] }
+  const rows: unknown = JSON.parse(result)
+  if (!Array.isArray(rows)) throw new Error('Invalid project list')
+  return rows
 }
 
 export async function setAppSetting(key: string, value: string): Promise<string> {
