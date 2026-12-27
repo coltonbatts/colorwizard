@@ -9,48 +9,27 @@ import { useState, useEffect, useCallback } from 'react'
 import { motion, Reorder } from 'framer-motion'
 import ProcreateExportButton from './ProcreateExportButton'
 import type { ProcreateColor } from '@/lib/types/procreate'
-
-export interface SessionColor {
-  id: string
-  hex: string
-  rgb: { r: number; g: number; b: number }
-  label: string
-  timestamp: number
-}
+import { loadSessionTray, saveSessionTray, type SessionColor } from '@/lib/sessionTray'
 
 interface SessionPaletteStripProps {
+  /** The open desktop project, or null on the web. Give the strip a new key when it changes. */
+  projectId: number | null
   onColorSelect?: (color: SessionColor) => void
 }
 
-const STORAGE_KEY = 'colorwizard-session-palette'
 type SessionPaletteAddFn = (hex: string, rgb: { r: number; g: number; b: number }) => void
 type SessionPaletteWindow = Window & { __sessionPaletteAdd?: SessionPaletteAddFn }
 
-export default function SessionPaletteStrip({ onColorSelect }: SessionPaletteStripProps) {
-  const [colors, setColors] = useState<SessionColor[]>([])
+export default function SessionPaletteStrip({ projectId, onColorSelect }: SessionPaletteStripProps) {
+  const [colors, setColors] = useState<SessionColor[]>(() => loadSessionTray(projectId))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editLabel, setEditLabel] = useState('')
   const [copied, setCopied] = useState<string | null>(null)
   const [activePopup, setActivePopup] = useState<string | null>(null)
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        setColors(JSON.parse(saved))
-      }
-    } catch (e) {
-      console.error('Failed to load session palette', e)
-    }
-  }, [])
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(colors))
-    } catch (e) {
-      console.error('Failed to save session palette', e)
-    }
-  }, [colors])
+    saveSessionTray(projectId, colors)
+  }, [projectId, colors])
 
   const addColor = useCallback((hex: string, rgb: { r: number; g: number; b: number }) => {
     const newColor: SessionColor = {
@@ -242,37 +221,4 @@ export function useSessionPalette() {
         }
     }
     return { addColor }
-}
-
-// Hook to check if session colors exist (for parent layout padding)
-export function useHasSessionColors() {
-    const [hasColors, setHasColors] = useState(false)
-
-    useEffect(() => {
-        const checkColors = () => {
-            try {
-                const saved = localStorage.getItem(STORAGE_KEY)
-                const colors = saved ? JSON.parse(saved) : []
-                setHasColors(colors.length > 0)
-            } catch {
-                setHasColors(false)
-            }
-        }
-
-        checkColors()
-
-        // Listen for storage changes (in case colors are updated)
-        const handleStorageChange = () => checkColors()
-        window.addEventListener('storage', handleStorageChange)
-
-        // Poll briefly to sync with component updates
-        const interval = setInterval(checkColors, 1000)
-
-        return () => {
-            window.removeEventListener('storage', handleStorageChange)
-            clearInterval(interval)
-        }
-    }, [])
-
-    return hasColors
 }

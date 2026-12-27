@@ -10,7 +10,9 @@ import CompactToolbar from '@/components/CompactToolbar'
 import PaletteManager from '@/components/PaletteManager'
 import CalibrationModal from '@/components/CalibrationModal'
 import CanvasSettingsModal from '@/components/CanvasSettingsModal'
-import SessionPaletteStrip, { SessionColor, useSessionPalette } from '@/components/SessionPaletteStrip'
+import SessionPaletteStrip, { useSessionPalette } from '@/components/SessionPaletteStrip'
+import { useProject } from '@/lib/desktop/projectContext'
+import type { SessionColor } from '@/lib/sessionTray'
 import MobileDashboard from '@/components/MobileDashboard'
 import MobileHeader from '@/components/MobileHeader'
 import DesktopWorkbench from '@/components/workbench/DesktopWorkbench'
@@ -399,6 +401,7 @@ export default function CoreWorkbench() {
   }, [referenceImage, handleImageLoad, setReferenceImage])
 
   // Session palette integration
+  const { activeProjectId } = useProject()
   const { addColor: addToSession } = useSessionPalette()
 
   // Canvas container ref
@@ -863,7 +866,7 @@ export default function CoreWorkbench() {
         />
       )}
 
-      {image && <SessionPaletteStrip onColorSelect={handleSessionColorSelect} />}
+      {image && <SessionPaletteStrip key={activeProjectId ?? 'web'} projectId={activeProjectId} onColorSelect={handleSessionColorSelect} />}
 
       <PaletteManager
         isOpen={showPaletteManager}

@@ -19,14 +19,11 @@ import {
   useState,
   useCallback,
   createContext,
-  useContext,
   useMemo,
   useEffect,
   useLayoutEffect,
   useRef,
   type ReactNode,
-  type Dispatch,
-  type SetStateAction,
 } from 'react'
 
 /** When `persistenceDisabled` is true (offline DB), child `TauriPersistence` must skip SQLite IPC. */
@@ -52,6 +49,7 @@ import {
   saveDesktopWorkspacePreference,
 } from '@/lib/desktop/workspacePreferences'
 import DesktopWorkspaceEmpty from '@/components/desktop/DesktopWorkspaceEmpty'
+import { ProjectContext, type ProjectContextValue } from '@/lib/desktop/projectContext'
 import ProjectGallery from '@/components/desktop/ProjectGallery'
 import TauriPersistence from '@/components/desktop/TauriPersistence'
 import LicenseActivation from '@/components/desktop/LicenseActivation'
@@ -73,20 +71,6 @@ function formatDatabaseInitError(err: unknown): string {
   if (err instanceof Error && err.message) return err.message
   if (typeof err === 'string') return err
   return 'The local project database could not be opened.'
-}
-
-interface ProjectContextValue {
-  activeProjectId: number | null
-  setActiveProjectId: Dispatch<SetStateAction<number | null>>
-}
-
-export const ProjectContext = createContext<ProjectContextValue>({
-  activeProjectId: null,
-  setActiveProjectId: () => {},
-})
-
-export function useProject() {
-  return useContext(ProjectContext)
 }
 
 function DesktopProjectFrame({
