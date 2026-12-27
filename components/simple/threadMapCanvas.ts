@@ -23,6 +23,8 @@ import {
 import type { ThreadMapResult } from '@/lib/dmc/map/types'
 import type { DMCThread } from '@/lib/dmc/types'
 import type { LabelPlacement } from '@/lib/paint/plan/labels'
+import { pictureToStage } from '@/lib/pictureView/camera'
+import { drawUpright } from '@/lib/pictureView/upright'
 import { getRelativeLuminance, linearToSRGB } from '@/lib/valueScale'
 import type { CanvasDisplayRenderer, CanvasNavigatorRenderer } from './SimpleCanvas'
 
@@ -244,6 +246,7 @@ export function createThreadMapCanvasRenderer(
     drawW,
     drawH,
     scale,
+    angle,
     zoomRatio,
     dpr,
     valueView,
@@ -325,7 +328,8 @@ export function createThreadMapCanvasRenderer(
           const my = label.y + 0.5
           const cx = drawX + mx * mapScaleX
           const cy = drawY + my * mapScaleY
-          if (cx < -24 || cx > stageWidth + 24 || cy < -24 || cy > stageHeight + 24) continue
+          const onStage = pictureToStage({ x: drawX, y: drawY, scale: 1, angle }, { x: cx - drawX, y: cy - drawY })
+          if (onStage.x < -24 || onStage.x > stageWidth + 24 || onStage.y < -24 || onStage.y > stageHeight + 24) continue
 
           const isFocus = validSelected === null || label.pile === validSelected
           ctx.beginPath()
@@ -336,7 +340,7 @@ export function createThreadMapCanvasRenderer(
           ctx.strokeStyle = isFocus ? 'rgba(27, 26, 24, 0.78)' : 'rgba(150, 147, 140, 0.48)'
           ctx.stroke()
           ctx.fillStyle = isFocus ? OUTLINE_INK : 'rgba(120, 118, 112, 0.55)'
-          ctx.fillText(String(label.pile + 1), cx, cy + 0.5)
+          drawUpright(ctx, angle, cx, cy, (x, y) => ctx.fillText(String(label.pile + 1), x, y + 0.5))
         }
         ctx.restore()
       }
@@ -438,9 +442,11 @@ export function createThreadMapCanvasRenderer(
         if (pattern) {
           ctx.save()
           ctx.clip(offPath, 'evenodd')
+          // The clip is already in place, so the hatching keeps its direction on a turned picture.
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
           ctx.fillStyle = pattern
-          ctx.fillRect(drawX, drawY, drawW, drawH)
+          if (angle === 0) ctx.fillRect(drawX, drawY, drawW, drawH)
+          else ctx.fillRect(0, 0, stageWidth, stageHeight)
           ctx.restore()
         }
       }

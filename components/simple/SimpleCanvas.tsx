@@ -7,6 +7,7 @@
  * double-click to smart-zoom, click to sample/isolate.
  * Touch: pinch to zoom, drag to move, double-tap to smart-zoom, tap to sample, hold to pick with the loupe.
  * Keys: + and − glide-zoom, 0 glides to fit, Space pans.
+ * Turn shows a hoop around the stage that turns the picture. Nothing else turns it, a pinch included.
  *
  * Supports resolution-independent Retina vector display rendering (`renderDisplay`),
  * interactive Before/After Split Curtain (`compareSplit`), weighted camera physics with
@@ -17,9 +18,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { rgbToHex } from '@/lib/color/conversions'
 import { averageDisc, loupeSpan, showsLoupe } from '@/lib/dmc/piece/brush'
 import { anySpotInView, spotOnStage } from '@/lib/dmc/piece/view'
+import {
+  clampCamera, fitCamera, lineOnStage, normalizeAngle, placeAt, settledAngle, stageToPicture, turnAbout, turnedSize, zoomAbout,
+  type Camera,
+} from '@/lib/pictureView/camera'
 import { squintPixels, SQUINT_MAX_SIDE } from '@/lib/paint/squint'
 import { getPerceptualValue, getRelativeLuminance, linearToSRGB } from '@/lib/valueScale'
 import type { ImageCrop } from '@/lib/paint/canvasSetup'
+import HoopRing, { TurnControls } from './HoopRing'
 import styles from './simple.module.css'
 
 export interface SamplePoint {
@@ -44,6 +50,10 @@ export interface FocusRegion {
   id: number
 }
 
+/**
+ * The context is already turned with the picture around its top-left corner (`drawX`, `drawY`), so
+ * the `draw*` rectangle is upright in it. The stage itself is not: use `angle` to find a place on it.
+ */
 export interface CanvasViewContext {
   ctx: CanvasRenderingContext2D
   stageWidth: number
@@ -54,6 +64,8 @@ export interface CanvasViewContext {
   drawH: number
   /** CSS pixels per source image pixel. */
   scale: number
+  /** Degrees the picture is turned, clockwise. */
+  angle: number
   /** Stage zoom relative to Fit (`1` = Fit, `4` = 400%). */
   zoomRatio: number
   dpr: number
@@ -80,7 +92,8 @@ interface SimpleCanvasProps {
    * Takes precedence over `display` when provided.
    */
   renderDisplay?: CanvasDisplayRenderer | null
-  drawGuide?: (ctx: CanvasRenderingContext2D, image: ImageCrop) => void
+  /** Drawn in the picture's own turned frame; `angle` is there to keep lettering upright. */
+  drawGuide?: (ctx: CanvasRenderingContext2D, image: ImageCrop, angle: number) => void
   /** Optional custom thumbnail renderer for the zoomed-in Mini-Navigator. */
   renderNavigator?: CanvasNavigatorRenderer | null
   /** Show the auto-hiding Mini-Navigator when zoomed past 165% on desktop/tablet. */
@@ -119,12 +132,8 @@ interface SimpleCanvasProps {
   onHoverPixel?: (pixel: { x: number; y: number } | null) => void
 }
 
-/** Image origin in stage css px, and css px per image pixel. */
-interface View {
-  x: number
-  y: number
-  scale: number
-}
+/** Where the picture has been zoomed or moved to. How far it is turned is kept apart: Fit has an angle too. */
+type Placement = Omit<Camera, 'angle'>
 
 interface Hover {
   x: number
@@ -136,9 +145,9 @@ interface Hover {
 
 type Gesture =
   | { kind: 'none' }
-  | { kind: 'pending'; startX: number; startY: number; startView: View; touch: boolean }
-  | { kind: 'pan'; startX: number; startY: number; startView: View }
-  | { kind: 'pinch'; startDistance: number; anchorX: number; anchorY: number; startView: View }
+  | { kind: 'pending'; startX: number; startY: number; startView: Camera; touch: boolean }
+  | { kind: 'pan'; startX: number; startY: number; startView: Camera }
+  | { kind: 'pinch'; startDistance: number; anchorX: number; anchorY: number; startView: Camera }
   | { kind: 'scrub' }
 
 interface PanSample {
@@ -163,6 +172,12 @@ const HOLD_TO_PICK_MS = 350
 const KEY_ZOOM_STEP = 1.5
 const GLIDE_DURATION_MS = 280
 const SMART_ZOOM_RATIO = 3.0
+const SETTLE_TURN_MS = 180
+const UPRIGHT_TURN_MS = 320
+/** At or under this much of Fit, the view is Fit. */
+const FIT_SLACK = 1.001
+const NARROW_STAGE = 600
+const SHORT_STAGE = 300
 const DOUBLE_TAP_MS = 320
 const DOUBLE_TAP_DIST = 26
 const INTERACT_SETTLE_MS = 260
@@ -275,6 +290,10 @@ export default function SimpleCanvas({
   const lastTapRef = useRef<{ x: number; y: number; t: number } | null>(null)
   const navDraggingRef = useRef(false)
   const splitDraggingRef = useRef(false)
+  /** The hoop is in her hand. */
+  const turningRef = useRef(false)
+  /** The angle a turn is gliding to by itself, so whatever interrupts the glide finishes it first. */
+  const turnTargetRef = useRef<number | null>(null)
 
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [hover, setHover] = useState<Hover | null>(null)
@@ -283,7 +302,9 @@ export default function SimpleCanvas({
   const [isInteracting, setIsInteracting] = useState(false)
   const [isDraggingSplit, setIsDraggingSplit] = useState(false)
   // null means "fit": the view follows the stage size until the user zooms or moves.
-  const [userView, setUserView] = useState<View | null>(null)
+  const [userView, setUserView] = useState<Placement | null>(null)
+  const [angle, setAngle] = useState(0)
+  const [hoopOpen, setHoopOpen] = useState(false)
 
   const pixels = useMemo(() => {
     const ctx = source.getContext('2d', { willReadFrequently: true })
@@ -320,21 +341,14 @@ export default function SimpleCanvas({
     return () => observer.disconnect()
   }, [])
 
-  const fitView = useMemo<View>(() => {
-    const padding = size.width < 600 ? STAGE_PADDING_NARROW : STAGE_PADDING
-    const scale = Math.min(
-      Math.max(1, size.width - padding * 2) / source.width,
-      Math.max(1, size.height - padding * 2) / source.height,
-    )
-    return {
-      scale,
-      x: (size.width - source.width * scale) / 2,
-      y: (size.height - source.height * scale) / 2,
-    }
-  }, [size, source])
+  const fitAt = useCallback(
+    (degrees: number) => fitCamera(source, size, size.width < NARROW_STAGE ? STAGE_PADDING_NARROW : STAGE_PADDING, degrees),
+    [size, source],
+  )
+  const fitView = useMemo(() => fitAt(angle), [angle, fitAt])
 
-  const view = userView ?? fitView
-  const viewRef = useRef<View>(view)
+  const view = useMemo<Camera>(() => (userView ? { ...userView, angle } : fitView), [angle, fitView, userView])
+  const viewRef = useRef<Camera>(view)
   viewRef.current = view
   const isFit = userView === null
   const zoomRatio = fitView.scale > 0 ? view.scale / fitView.scale : 1
@@ -349,12 +363,34 @@ export default function SimpleCanvas({
   /** The pixel to circle on the picture itself: a brush is being aimed and there is no loupe. */
   const ringAt = discRadius !== null && readsPicture && !showLoupe ? hover : null
 
-  const cancelMotion = useCallback(() => {
-    if (motionRafRef.current !== null) {
-      window.cancelAnimationFrame(motionRafRef.current)
-      motionRafRef.current = null
-    }
+  const placedRef = useRef(false)
+  placedRef.current = !isFit
+
+  /** Turns the picture around the middle of the stage. At Fit it stays at Fit. */
+  const turnTo = useCallback((degrees: number) => {
+    if (size.width === 0 || size.height === 0) return
+    const next = placedRef.current
+      ? turnAbout(viewRef.current, degrees, { x: size.width / 2, y: size.height / 2 })
+      : fitAt(degrees)
+    // Moves of the finger can arrive faster than React draws, and each starts from the one before.
+    viewRef.current = next
+    if (placedRef.current) setUserView(next)
+    setAngle(degrees)
+    setHover(null)
+  }, [fitAt, size])
+
+  const stopMotion = useCallback(() => {
+    if (motionRafRef.current === null) return
+    window.cancelAnimationFrame(motionRafRef.current)
+    motionRafRef.current = null
   }, [])
+
+  const cancelMotion = useCallback(() => {
+    stopMotion()
+    const target = turnTargetRef.current
+    turnTargetRef.current = null
+    if (target !== null) turnTo(target)
+  }, [stopMotion, turnTo])
 
   const pulseInteracting = useCallback(() => {
     setIsInteracting(true)
@@ -367,37 +403,29 @@ export default function SimpleCanvas({
 
   useEffect(() => {
     return () => {
-      cancelMotion()
+      stopMotion()
       if (interactTimerRef.current !== null) window.clearTimeout(interactTimerRef.current)
       if (holdTimerRef.current !== null) window.clearTimeout(holdTimerRef.current)
     }
-  }, [cancelMotion])
+  }, [stopMotion])
 
   /** Keep some of the picture under the middle of the stage so it can't be lost off-screen. */
-  const clampView = useCallback((next: View): View | null => {
+  const clampView = useCallback((next: Camera): Camera | null => {
     if (size.width === 0 || size.height === 0) return null
-    if (next.scale <= fitView.scale * 1.001) return null
-    const width = source.width * next.scale
-    const height = source.height * next.scale
-    const cx = size.width / 2
-    const cy = size.height / 2
-    return {
-      scale: next.scale,
-      x: Math.min(cx, Math.max(cx - width, next.x)),
-      y: Math.min(cy, Math.max(cy - height, next.y)),
-    }
-  }, [fitView.scale, size, source])
+    if (next.scale <= fitAt(next.angle).scale * FIT_SLACK) return null
+    return clampCamera(next, source, size)
+  }, [fitAt, size, source])
 
   /** Smooth optical camera glide (log-scale + linear focus interpolation). */
   const animateToView = useCallback((
-    target: View | null,
+    target: Camera | null,
     options?: { durationMs?: number; anchor?: { x: number; y: number } },
   ) => {
     cancelMotion()
     if (size.width === 0 || size.height === 0) return
     const clampedTarget = target ? clampView(target) : null
-    const finalView = clampedTarget ?? fitView
     const startView = viewRef.current
+    const finalView = clampedTarget ?? fitAt(startView.angle)
 
     if (
       prefersReducedMotion()
@@ -411,12 +439,9 @@ export default function SimpleCanvas({
 
     const duration = options?.durationMs ?? GLIDE_DURATION_MS
     const anchor = options?.anchor ?? null
-    const anchorImgX = anchor ? (anchor.x - startView.x) / startView.scale : 0
-    const anchorImgY = anchor ? (anchor.y - startView.y) / startView.scale : 0
-    const startCenterX = (size.width / 2 - startView.x) / startView.scale
-    const startCenterY = (size.height / 2 - startView.y) / startView.scale
-    const endCenterX = (size.width / 2 - finalView.x) / finalView.scale
-    const endCenterY = (size.height / 2 - finalView.y) / finalView.scale
+    const middle = { x: size.width / 2, y: size.height / 2 }
+    const startCenter = stageToPicture(startView, middle)
+    const endCenter = stageToPicture(finalView, middle)
     const logScaleRatio = Math.log(finalView.scale / startView.scale)
     const t0 = performance.now()
 
@@ -431,68 +456,42 @@ export default function SimpleCanvas({
       }
 
       const scale = startView.scale * Math.exp(logScaleRatio * ease)
-      let x: number
-      let y: number
-      if (anchor) {
-        // Keep the anchor point locked cleanly under the cursor while zooming.
-        const anchoredX = anchor.x - anchorImgX * scale
-        const anchoredY = anchor.y - anchorImgY * scale
-        // Gently blend into clamped target bounds near the end if Fit clamps it.
-        if (clampedTarget === null) {
-          const icx = startCenterX + (endCenterX - startCenterX) * ease
-          const icy = startCenterY + (endCenterY - startCenterY) * ease
-          x = size.width / 2 - icx * scale
-          y = size.height / 2 - icy * scale
-        } else {
-          x = anchoredX
-          y = anchoredY
-        }
-      } else {
-        const icx = startCenterX + (endCenterX - startCenterX) * ease
-        const icy = startCenterY + (endCenterY - startCenterY) * ease
-        x = size.width / 2 - icx * scale
-        y = size.height / 2 - icy * scale
-      }
-
-      setUserView({ scale, x, y })
+      // Zooming in keeps the anchor locked under the cursor. Fit and framing move the middle instead.
+      setUserView(anchor && clampedTarget
+        ? zoomAbout(startView, scale, anchor)
+        : placeAt(scale, startView.angle, {
+          x: startCenter.x + (endCenter.x - startCenter.x) * ease,
+          y: startCenter.y + (endCenter.y - startCenter.y) * ease,
+        }, middle))
       motionRafRef.current = window.requestAnimationFrame(step)
     }
 
     motionRafRef.current = window.requestAnimationFrame(step)
-  }, [cancelMotion, clampView, fitView, size])
+  }, [cancelMotion, clampView, fitAt, size])
 
   /** Instant cursor-anchored zoom (wheel / trackpad). */
-  const zoomAt = useCallback((from: View, factor: number, localX: number, localY: number) => {
+  const zoomAt = useCallback((factor: number, localX: number, localY: number) => {
     if (size.width === 0 || size.height === 0) return
     cancelMotion()
-    const scale = Math.min(MAX_SCALE, Math.max(fitView.scale, from.scale * factor))
-    const ratio = scale / from.scale
-    setUserView(clampView({
-      scale,
-      x: localX - (localX - from.x) * ratio,
-      y: localY - (localY - from.y) * ratio,
-    }))
-  }, [cancelMotion, clampView, fitView.scale, size])
+    const from = viewRef.current
+    const scale = Math.min(MAX_SCALE, Math.max(fitAt(from.angle).scale, from.scale * factor))
+    setUserView(clampView(zoomAbout(from, scale, { x: localX, y: localY })))
+  }, [cancelMotion, clampView, fitAt, size])
 
   /** Smooth optical zoom step for buttons / keyboard / double-click. */
   const glideZoomAt = useCallback((targetScale: number, localX: number, localY: number, durationMs = 240) => {
     if (size.width === 0 || size.height === 0) return
+    cancelMotion()
     const from = viewRef.current
-    const scale = Math.min(MAX_SCALE, Math.max(fitView.scale, targetScale))
-    if (scale <= fitView.scale * 1.001) {
+    const fitScale = fitAt(from.angle).scale
+    const scale = Math.min(MAX_SCALE, Math.max(fitScale, targetScale))
+    if (scale <= fitScale * FIT_SLACK) {
       animateToView(null, { durationMs })
       return
     }
-    const ratio = scale / from.scale
-    animateToView(
-      {
-        scale,
-        x: localX - (localX - from.x) * ratio,
-        y: localY - (localY - from.y) * ratio,
-      },
-      { durationMs, anchor: { x: localX, y: localY } },
-    )
-  }, [animateToView, fitView.scale, size])
+    const anchor = { x: localX, y: localY }
+    animateToView(zoomAbout(from, scale, anchor), { durationMs, anchor })
+  }, [animateToView, cancelMotion, fitAt, size])
 
   /** Double-click / double-tap smart zoom: glide to 3× at cursor, or glide back to Fit. */
   const smartZoomAt = useCallback((localX: number, localY: number) => {
@@ -527,11 +526,7 @@ export default function SimpleCanvas({
         return
       }
       const prev = viewRef.current
-      const next = clampView({
-        scale: prev.scale,
-        x: prev.x + curVx * dt,
-        y: prev.y + curVy * dt,
-      })
+      const next = clampView({ ...prev, x: prev.x + curVx * dt, y: prev.y + curVy * dt })
       if (!next || (Math.abs(next.x - prev.x) < 0.05 && Math.abs(next.y - prev.y) < 0.05)) {
         motionRafRef.current = null
         return
@@ -549,30 +544,28 @@ export default function SimpleCanvas({
     if (!focusRegion || focusRegion.id === lastFocusIdRef.current) return
     if (size.width === 0 || size.height === 0) return
     lastFocusIdRef.current = focusRegion.id
+    cancelMotion()
 
-    const rw = Math.max(0.06, focusRegion.width) * source.width
-    const rh = Math.max(0.06, focusRegion.height) * source.height
+    const turned = viewRef.current.angle
+    const region = turnedSize({
+      width: Math.max(0.06, focusRegion.width) * source.width,
+      height: Math.max(0.06, focusRegion.height) * source.height,
+    }, turned)
+    const fitScale = fitAt(turned).scale
     const padX = Math.max(40, size.width * 0.16)
     const padY = Math.max(56, size.height * 0.18)
     const targetScale = Math.min(
-      Math.max(1, size.width - padX * 2) / rw,
-      Math.max(1, size.height - padY * 2) / rh,
+      Math.max(1, size.width - padX * 2) / region.width,
+      Math.max(1, size.height - padY * 2) / region.height,
     )
-    const maxFocusScale = Math.min(MAX_SCALE, fitView.scale * 7)
-    const minFocusScale = fitView.scale * 1.15
+    const maxFocusScale = Math.min(MAX_SCALE, fitScale * 7)
+    const minFocusScale = fitScale * 1.15
     const scale = Math.min(maxFocusScale, Math.max(minFocusScale, targetScale))
 
     const cx = (focusRegion.x + focusRegion.width / 2) * source.width
     const cy = (focusRegion.y + focusRegion.height / 2) * source.height
-    animateToView(
-      {
-        scale,
-        x: size.width / 2 - cx * scale,
-        y: size.height / 2 - cy * scale,
-      },
-      { durationMs: 320 },
-    )
-  }, [animateToView, fitView.scale, focusRegion, size, source])
+    animateToView(placeAt(scale, turned, { x: cx, y: cy }, { x: size.width / 2, y: size.height / 2 }), { durationMs: 320 })
+  }, [animateToView, cancelMotion, fitAt, focusRegion, size, source])
 
   // Asking for spots that are all out of sight goes back to Fit. Editing the ones shown moves nothing.
   const lastSpotsOfRef = useRef<string | null>(null)
@@ -611,6 +604,15 @@ export default function SimpleCanvas({
     const drawW = source.width * view.scale
     const drawH = source.height * view.scale
 
+    // Everything below is drawn on an upright picture, in a frame turned around its top-left corner.
+    // Canvas shadows ignore the frame, so the plate's shadow still falls down the screen.
+    ctx.save()
+    if (view.angle !== 0) {
+      ctx.translate(view.x, view.y)
+      ctx.rotate(view.angle * Math.PI / 180)
+      ctx.translate(-view.x, -view.y)
+    }
+
     if (lightStage) {
       // Multi-layered archival gallery shadow so the plate floats gently off the studio mat.
       ctx.save()
@@ -637,6 +639,7 @@ export default function SimpleCanvas({
           drawW,
           drawH,
           scale: view.scale,
+          angle: view.angle,
           zoomRatio,
           dpr,
           valueView,
@@ -682,10 +685,10 @@ export default function SimpleCanvas({
       ctx.restore()
     }
 
-    drawGuide?.(ctx, { x: view.x, y: view.y, width: drawW, height: drawH })
+    drawGuide?.(ctx, { x: view.x, y: view.y, width: drawW, height: drawH }, view.angle)
 
     for (const spot of spots ?? []) {
-      const { x, y } = spotOnStage(spot, source, view)
+      const { x, y } = spotOnStage(spot, source, { ...view, angle: 0 })
       ctx.beginPath()
       ctx.arc(x, y, SPOT_RING_RADIUS, 0, Math.PI * 2)
       // Heavier than the sample's circle: these have to be found, on bare fabric too.
@@ -710,6 +713,7 @@ export default function SimpleCanvas({
       ctx.arc(view.x + (ringAt.x + 0.5) * view.scale, view.y + (ringAt.y + 0.5) * view.scale, view.scale * (discRadius + 0.5), 0, Math.PI * 2)
       strokeOutline(ctx)
     }
+    ctx.restore()
   }, [
     compareSplit,
     discRadius,
@@ -764,30 +768,41 @@ export default function SimpleCanvas({
       ctx.drawImage(drawable, 0, 0, navSize.width, navSize.height)
     }
 
-    // Draw live viewport indicator box.
-    const vx0 = Math.max(0, Math.min(1, -view.x / (source.width * view.scale)))
-    const vy0 = Math.max(0, Math.min(1, -view.y / (source.height * view.scale)))
-    const vx1 = Math.max(0, Math.min(1, (size.width - view.x) / (source.width * view.scale)))
-    const vy1 = Math.max(0, Math.min(1, (size.height - view.y) / (source.height * view.scale)))
-    const rx = vx0 * navSize.width
-    const ry = vy0 * navSize.height
-    const rw = Math.max(8, (vx1 - vx0) * navSize.width)
-    const rh = Math.max(8, (vy1 - vy0) * navSize.height)
+    // The part of the picture on the stage: a box, turned the other way while the picture is turned.
+    let strokeBox: () => void
+    const veil = new Path2D()
+    veil.rect(0, 0, navSize.width, navSize.height)
+    if (view.angle === 0) {
+      const vx0 = Math.max(0, Math.min(1, -view.x / (source.width * view.scale)))
+      const vy0 = Math.max(0, Math.min(1, -view.y / (source.height * view.scale)))
+      const vx1 = Math.max(0, Math.min(1, (size.width - view.x) / (source.width * view.scale)))
+      const vy1 = Math.max(0, Math.min(1, (size.height - view.y) / (source.height * view.scale)))
+      const rw = Math.max(8, (vx1 - vx0) * navSize.width)
+      const rh = Math.max(8, (vy1 - vy0) * navSize.height)
+      veil.rect(vx0 * navSize.width, vy0 * navSize.height, rw, rh)
+      strokeBox = () => ctx.strokeRect(vx0 * navSize.width + 0.5, vy0 * navSize.height + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1))
+    } else {
+      const box = new Path2D()
+      for (const [x, y] of [[0, 0], [size.width, 0], [size.width, size.height], [0, size.height]]) {
+        const corner = stageToPicture(view, { x, y })
+        box.lineTo(corner.x / source.width * navSize.width, corner.y / source.height * navSize.height)
+      }
+      box.closePath()
+      veil.addPath(box)
+      strokeBox = () => ctx.stroke(box)
+    }
 
     // Subtle veil outside active viewport so focus area pops immediately.
     ctx.save()
     ctx.fillStyle = 'rgba(17, 17, 17, 0.22)'
-    ctx.beginPath()
-    ctx.rect(0, 0, navSize.width, navSize.height)
-    ctx.rect(rx, ry, rw, rh)
-    ctx.fill('evenodd')
+    ctx.fill(veil, 'evenodd')
 
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)'
     ctx.lineWidth = 2.5
-    ctx.strokeRect(rx + 0.5, ry + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1))
+    strokeBox()
     ctx.strokeStyle = '#111111'
     ctx.lineWidth = 1.15
-    ctx.strokeRect(rx + 0.5, ry + 0.5, Math.max(1, rw - 1), Math.max(1, rh - 1))
+    strokeBox()
     ctx.restore()
   }, [drawable, navSize, navVisible, renderNavigator, size.height, size.width, source.height, source.width, view])
 
@@ -799,9 +814,9 @@ export default function SimpleCanvas({
   const locate = useCallback((clientX: number, clientY: number, touch: boolean): Hover | null => {
     const local = toLocal(clientX, clientY)
     if (!local) return null
-    const current = viewRef.current
-    const x = Math.floor((local.localX - current.x) / current.scale)
-    const y = Math.floor((local.localY - current.y) / current.scale)
+    const at = stageToPicture(viewRef.current, { x: local.localX, y: local.localY })
+    const x = Math.floor(at.x)
+    const y = Math.floor(at.y)
     if (x < 0 || y < 0 || x >= source.width || y >= source.height) return null
     return { x, y, ...local, touch }
   }, [source, toLocal])
@@ -847,7 +862,7 @@ export default function SimpleCanvas({
       pulseInteracting()
       const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1
       const sensitivity = event.ctrlKey ? 0.01 : 0.0018
-      zoomAt(viewRef.current, Math.exp(-event.deltaY * lines * sensitivity), local.localX, local.localY)
+      zoomAt(Math.exp(-event.deltaY * lines * sensitivity), local.localX, local.localY)
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
     return () => canvas.removeEventListener('wheel', onWheel)
@@ -919,6 +934,8 @@ export default function SimpleCanvas({
 
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 1) return
+    // A thumb that rests on the picture while the other hand turns the hoop does nothing.
+    if (turningRef.current) return
     cancelMotion()
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -975,13 +992,9 @@ export default function SimpleCanvas({
       const local = toLocal((a.x + b.x) / 2, (a.y + b.y) / 2)
       if (!local) return
       const { startView, startDistance, anchorX, anchorY } = gesture
-      const scale = Math.min(MAX_SCALE, Math.max(fitView.scale, startView.scale * Math.hypot(a.x - b.x, a.y - b.y) / startDistance))
-      const ratio = scale / startView.scale
-      setUserView(clampView({
-        scale,
-        x: local.localX - (anchorX - startView.x) * ratio,
-        y: local.localY - (anchorY - startView.y) * ratio,
-      }))
+      const scale = Math.min(MAX_SCALE, Math.max(fitAt(startView.angle).scale, startView.scale * Math.hypot(a.x - b.x, a.y - b.y) / startDistance))
+      // Only the fingers' distance and middle count: a twist never turns the picture.
+      setUserView(clampView(zoomAbout(startView, scale, { x: anchorX, y: anchorY }, { x: local.localX, y: local.localY })))
       return
     }
 
@@ -1000,7 +1013,7 @@ export default function SimpleCanvas({
     if (current.kind === 'pan') {
       recordPanSample(event.clientX, event.clientY)
       setUserView(clampView({
-        scale: current.startView.scale,
+        ...current.startView,
         x: current.startView.x + event.clientX - current.startX,
         y: current.startView.y + event.clientY - current.startY,
       }))
@@ -1086,28 +1099,25 @@ export default function SimpleCanvas({
     if (rect.width <= 0 || rect.height <= 0) return
     const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width))
     const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+    cancelMotion()
     const current = viewRef.current
-    const target: View = {
-      scale: current.scale,
-      x: size.width / 2 - nx * source.width * current.scale,
-      y: size.height / 2 - ny * source.height * current.scale,
-    }
+    const target = placeAt(
+      current.scale,
+      current.angle,
+      { x: nx * source.width, y: ny * source.height },
+      { x: size.width / 2, y: size.height / 2 },
+    )
     if (animate) animateToView(target, { durationMs: 220 })
-    else {
-      cancelMotion()
-      setUserView(clampView(target))
-    }
+    else setUserView(clampView(target))
   }, [animateToView, cancelMotion, clampView, size.height, size.width, source.height, source.width])
 
   // Split Curtain pointer drag & keyboard scrubbing.
-  const updateSplitFromClientX = useCallback((clientX: number) => {
+  const updateSplit = useCallback((clientX: number, clientY: number) => {
     if (!onCompareSplitChange) return
-    const local = toLocal(clientX, 0)
+    const local = toLocal(clientX, clientY)
     if (!local) return
-    const current = viewRef.current
-    const drawW = source.width * current.scale
-    if (drawW <= 0) return
-    const next = Math.max(0.02, Math.min(0.98, (local.localX - current.x) / drawW))
+    const across = stageToPicture(viewRef.current, { x: local.localX, y: local.localY }).x / source.width
+    const next = Math.max(0.02, Math.min(0.98, across))
     onCompareSplitChange(next)
   }, [onCompareSplitChange, source.width, toLocal])
 
@@ -1129,16 +1139,25 @@ export default function SimpleCanvas({
     ctx.imageSmoothingEnabled = false
 
     const half = (span - 1) / 2
-    const left = hover.x - half
-    const top = hover.y - half
-    const sx = Math.max(0, left)
-    const sy = Math.max(0, top)
-    const sw = Math.min(source.width, left + span) - sx
-    const sh = Math.min(source.height, top + span) - sy
+    // Turned with the picture around the pixel a click reads. The corners then need pixels from further out.
+    const reach = view.angle % 90 === 0 ? half : Math.ceil(half * Math.SQRT2) + 1
+    const sx = Math.max(0, hover.x - reach)
+    const sy = Math.max(0, hover.y - reach)
+    const sw = Math.min(source.width, hover.x + reach + 1) - sx
+    const sh = Math.min(source.height, hover.y + reach + 1) - sy
 
     ctx.fillStyle = '#777777'
     ctx.fillRect(0, 0, LOUPE_SIZE, LOUPE_SIZE)
-    ctx.drawImage(valueView ? getValueCanvas() : source, sx, sy, sw, sh, (sx - left) * loupeCell, (sy - top) * loupeCell, sw * loupeCell, sh * loupeCell)
+    if (view.angle !== 0) {
+      ctx.translate(LOUPE_SIZE / 2, LOUPE_SIZE / 2)
+      ctx.rotate(view.angle * Math.PI / 180)
+      ctx.translate(-LOUPE_SIZE / 2, -LOUPE_SIZE / 2)
+    }
+    ctx.drawImage(
+      valueView ? getValueCanvas() : source,
+      sx, sy, sw, sh,
+      (sx - hover.x + half) * loupeCell, (sy - hover.y + half) * loupeCell, sw * loupeCell, sh * loupeCell,
+    )
 
     // The outline of what a click reads: a circle for a brush, else the sample square.
     ctx.beginPath()
@@ -1155,7 +1174,7 @@ export default function SimpleCanvas({
     ctx.lineWidth = 1
     ctx.strokeStyle = '#ffffff'
     ctx.stroke()
-  }, [discRadius, getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, span, valueView])
+  }, [discRadius, getValueCanvas, hover, loupeCell, sampleRadius, showLoupe, source, span, valueView, view.angle])
 
   const loupePosition = useMemo(() => {
     if (!hover || !readsPicture) return null
@@ -1183,24 +1202,78 @@ export default function SimpleCanvas({
 
   const zoomPercent = fitView.scale > 0 ? Math.round(zoomRatio * 100) : 100
 
-  // Split Curtain screen geometry (clamped to visible stage vertical span).
-  const splitGeometry = useMemo(() => {
+  // Split Curtain screen geometry: the part of its line that is on the stage.
+  const splitLine = useMemo(() => {
     if (!splitActive || compareSplit === null || size.width === 0 || size.height === 0) return null
-    const drawW = source.width * view.scale
-    const drawH = source.height * view.scale
-    const x = view.x + drawW * compareSplit
-    if (x < -16 || x > size.width + 16) return null
-    const top = Math.max(0, view.y)
-    const bottom = Math.min(size.height, view.y + drawH)
-    if (bottom - top < 24) return null
-    return { x, top, height: bottom - top }
-  }, [compareSplit, size.height, size.width, source.height, source.width, splitActive, view.scale, view.x, view.y])
+    const line = lineOnStage(view, source.width * compareSplit, source.height, size, 16)
+    return line && line.length >= 24 ? line : null
+  }, [compareSplit, size, source, splitActive, view])
+  // Across the line as it is on screen, to the nearest of the four resize cursors.
+  const splitCursor = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][Math.round(normalizeAngle(angle) / 45) % 4]
+
+  const uprightLabel = angle !== 0 ? { transform: `rotate(${-angle}deg)` } : undefined
+
+  /** Turns to an angle by itself: settling, or back upright. Then to Fit, if that is now bigger. */
+  const glideTurnTo = useCallback((target: number, durationMs: number) => {
+    cancelMotion()
+    const start = viewRef.current.angle
+    const finish = () => {
+      motionRafRef.current = null
+      turnTargetRef.current = null
+      turnTo(normalizeAngle(target))
+      const { scale } = viewRef.current
+      if (placedRef.current && scale <= fitAt(target).scale * FIT_SLACK) animateToView(null)
+    }
+    if (start === target || durationMs === 0 || prefersReducedMotion()) {
+      finish()
+      return
+    }
+    turnTargetRef.current = target
+    const t0 = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / durationMs)
+      if (t >= 1) {
+        finish()
+        return
+      }
+      turnTo(start + (target - start) * (1 - Math.pow(1 - t, 3)))
+      motionRafRef.current = window.requestAnimationFrame(step)
+    }
+    motionRafRef.current = window.requestAnimationFrame(step)
+  }, [animateToView, cancelMotion, fitAt, turnTo])
+
+  /** Takes hold of the hoop, unless fingers are already busy with the picture. */
+  const beginTurn = () => {
+    if (pointersRef.current.size > 0) return false
+    cancelMotion()
+    turningRef.current = true
+    return true
+  }
+
+  const endTurn = () => {
+    turningRef.current = false
+    glideTurnTo(settledAngle(viewRef.current.angle), SETTLE_TURN_MS)
+  }
+
+  const turnByKey = (by: number) => {
+    if (pointersRef.current.size > 0 || turningRef.current) return
+    cancelMotion() // a glide under way ends first, so this counts from where it was going
+    glideTurnTo(viewRef.current.angle + by, 0)
+  }
+
+  const turnUpright = () => {
+    if (pointersRef.current.size > 0 || turningRef.current) return
+    cancelMotion()
+    glideTurnTo(Math.round(viewRef.current.angle / 360) * 360, UPRIGHT_TURN_MS)
+  }
 
   return (
     <div
       ref={frameRef}
       className={`${styles.stage} ${lightStage ? styles.stageLight : ''}`}
       data-interacting={isInteracting || isDraggingSplit ? 'true' : undefined}
+      data-narrow={size.width < NARROW_STAGE ? 'true' : undefined}
+      data-short={size.height < SHORT_STAGE ? 'true' : undefined}
     >
       <canvas
         ref={canvasRef}
@@ -1215,10 +1288,15 @@ export default function SimpleCanvas({
         onContextMenu={(event) => event.preventDefault()}
       />
 
-      {splitGeometry && compareSplit !== null && onCompareSplitChange && (
+      {splitLine && compareSplit !== null && onCompareSplitChange && (
         <div
           className={`${styles.splitCurtain} ${isDraggingSplit ? styles.splitCurtainActive : ''}`}
-          style={{ left: splitGeometry.x, top: splitGeometry.top, height: splitGeometry.height }}
+          style={{
+            left: splitLine.x,
+            top: splitLine.y - splitLine.length / 2,
+            height: splitLine.length,
+            ...(angle !== 0 && { transform: `rotate(${angle}deg)`, cursor: splitCursor }),
+          }}
           role="slider"
           tabIndex={0}
           aria-label="Compare original photo and map"
@@ -1237,12 +1315,12 @@ export default function SimpleCanvas({
             splitDraggingRef.current = true
             setIsDraggingSplit(true)
             setHover(null)
-            updateSplitFromClientX(event.clientX)
+            updateSplit(event.clientX, event.clientY)
           }}
           onPointerMove={(event) => {
             if (!splitDraggingRef.current) return
             event.stopPropagation()
-            updateSplitFromClientX(event.clientX)
+            updateSplit(event.clientX, event.clientY)
           }}
           onPointerUp={(event) => {
             if (!splitDraggingRef.current) return
@@ -1267,8 +1345,8 @@ export default function SimpleCanvas({
         >
           <span className={styles.splitLine} aria-hidden="true" />
           <span className={styles.splitLabels} aria-hidden="true">
-            <span className={styles.splitLabelLeft}>{compareLabels[0]}</span>
-            <span className={styles.splitLabelRight}>{compareLabels[1]}</span>
+            <span className={styles.splitLabelLeft} style={uprightLabel}>{compareLabels[0]}</span>
+            <span className={styles.splitLabelRight} style={uprightLabel}>{compareLabels[1]}</span>
           </span>
           <span className={styles.splitGrip} aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14" fill="none">
@@ -1327,33 +1405,47 @@ export default function SimpleCanvas({
           )}
         </div>
       )}
+      {hoopOpen && size.width > 0 && (
+        <HoopRing
+          stage={size}
+          angle={angle}
+          onGrab={beginTurn}
+          onTurn={(by) => turnTo(viewRef.current.angle + by)}
+          onRelease={endTurn}
+          onStep={turnByKey}
+          onUpright={turnUpright}
+        />
+      )}
       {children}
-      <div className={styles.zoomControls}>
-        <button
-          type="button"
-          onClick={() => glideZoomAt(view.scale / KEY_ZOOM_STEP, size.width / 2, size.height / 2, 200)}
-          disabled={isFit}
-          aria-label="Zoom out (−)"
-        >
-          −
-        </button>
-        <button
-          type="button"
-          className={styles.zoomReadout}
-          onClick={() => animateToView(null, { durationMs: 260 })}
-          disabled={isFit}
-          title="Fit to window (0)"
-        >
-          {isFit ? 'Fit' : `${zoomPercent}%`}
-        </button>
-        <button
-          type="button"
-          onClick={() => glideZoomAt(view.scale * KEY_ZOOM_STEP, size.width / 2, size.height / 2, 200)}
-          disabled={view.scale >= MAX_SCALE}
-          aria-label="Zoom in (+)"
-        >
-          +
-        </button>
+      <div className={styles.stageControls}>
+        <div className={styles.zoomControls}>
+          <button
+            type="button"
+            onClick={() => glideZoomAt(view.scale / KEY_ZOOM_STEP, size.width / 2, size.height / 2, 200)}
+            disabled={isFit}
+            aria-label="Zoom out (−)"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className={styles.zoomReadout}
+            onClick={() => animateToView(null, { durationMs: 260 })}
+            disabled={isFit}
+            title="Fit to window (0)"
+          >
+            {isFit ? 'Fit' : `${zoomPercent}%`}
+          </button>
+          <button
+            type="button"
+            onClick={() => glideZoomAt(view.scale * KEY_ZOOM_STEP, size.width / 2, size.height / 2, 200)}
+            disabled={view.scale >= MAX_SCALE}
+            aria-label="Zoom in (+)"
+          >
+            +
+          </button>
+        </div>
+        <TurnControls open={hoopOpen} angle={angle} onToggle={() => { if (!turningRef.current) setHoopOpen((open) => !open) }} onUpright={turnUpright} />
       </div>
     </div>
   )

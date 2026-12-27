@@ -216,6 +216,18 @@ The web home (`components/simple/`) reads one color from top to bottom: swatch a
 - **Verified**: a save made by the previous build (`e6475ffe`) in a persistent browser profile restored with the identical recipe in this build, v1 stayed byte-identical, and v2 appeared only on the first change; axe-core (WCAG 2 A/AA, best practices) found no violations on the welcome and the typed/saved/collection views at desktop and phone width. **Not verified, do not claim**: real iOS/Android/Safari, the installed Tauri app, any physical paint or thread match, and that people can use it unaided (plan: `Studio Ops/plans/colorwizard-unassisted-sessions.md`).
 - **Not built**: a color-question mechanism (any future answerer should return text plus `{hex, role}` swatches that open in this view with basis labels), a compare view, name search, collection rename, desktop adoption, a way to download unreadable saved data as it is for rescue, saving Plan piles.
 
+### Turning the picture (web canvas, 2026-12-26)
+
+"Turn" sits with the zoom buttons and brings out a hoop (`HoopRing.tsx`) that turns the picture a full 360° around the middle of the stage. Asked for on behalf of the main thread user; **the design is ours and the owner has not reviewed it**: `docs/superpowers/specs/2026-12-26-hoop-rotate-design.md`.
+
+- **A view setting only.** It never touches pixels, samples, saved spots, plans, maps, prints, exports or backups, and is not stored. It lasts while the picture is open, across Paint and Thread; a new picture starts upright. Fit and `0` never change it.
+- **All stage math goes through `lib/pictureView/camera.ts`** (`{x, y, scale, angle}`, where x, y is the stage position of the picture's top-left corner). Do not write `view.x + px * scale` anywhere: it is wrong once turned. Labels on the picture go through `drawUpright` so they stay readable. Printing passes no angle.
+- **Only the hoop's band turns.** Inside it, pan, tap and pinch work as always, and **a pinch never turns the picture**. It settles on a quarter turn within 4°. Keys on the hoop: arrows 5°, Shift 45°, Home upright.
+- **Phone layout**: Turn is above the zoom buttons. On stages under 300 px high it is an icon in the top-left corner, because above the zoom buttons it covered the picture and the map's own buttons.
+- **Browser check**: the `turn` group in `scripts/smoke-core-flow.mjs` (1440 × 900, 390 × 844 with touch; layout only at 320 × 553). When this was added, the unturned desktop canvas (Match, loupe, navigator, zoom, Map, Split, Outline, transfer grid) matched the previous build pixel for pixel.
+- **Not verified, do not claim**: Safari, a real phone, or use by a stitcher at a hoop.
+- **Known, older than this**: at 390 px wide the zoom buttons cover the Thread Map's "Map" button and part of "Outline".
+
 ### Loupe value and squint (web, 2026-12-21)
 
 - The loupe carries the value (0–10) of the sample square under the pointer, the same number as "Lightness" in the readout. Zoomed in past the loupe, the number stays beside the pointer. Hidden wherever the loupe is (Plan, Process, Thread Map).
@@ -326,4 +338,5 @@ Tests live alongside source with `.test.ts` suffix:
 - `lib/paint/plan/export.test.ts` (shared export model, mix order), `procreatePalette.test.ts` (unzip-and-parse, HSB units), `labels.test.ts` (badge placement), `card.test.ts` (card model), `components/simple/PlanCard.test.ts` (card markup, rendered with `react-dom/server`)
 - `lib/dmc/studio.test.ts`, `lib/dmc/map/*.test.ts`, `components/simple/{ThreadStudio,ThreadMapCard,threadMapRender}.test.ts` (Thread Studio and Thread Map)
 - `lib/dmc/piece/*.test.ts`, `components/simple/{usePiece,usePieceMatch,PieceParts,PieceList,Beside,LibraryTools}.test.ts` (This piece; backups in `lib/libraryBackup.test.ts`)
+- `lib/pictureView/camera.test.ts`, `components/simple/{HoopRing,turnedOverlays}.test.ts` (turning the picture)
 - `lib/paint/canvasSetup.test.ts` (crop fit, measurement conversion, eighth-inch formatting, strict draft load), `lib/spectral/{calibration,mixInvariants}.test.ts` (calibration curve and self-consistency of the mixer)

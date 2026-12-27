@@ -529,10 +529,51 @@
   cursor: grabbing;
 }
 
-.zoomControls {
+.stageControls {
   position: absolute;
   left: 16px;
   bottom: 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 4;
+  /* The gaps belong to the picture and the hoop. */
+  pointer-events: none;
+}
+
+.stageControls > * {
+  pointer-events: auto;
+}
+
+/* On a phone Turn sits above the zoom buttons, clear of what is in the other corner. */
+.stage[data-narrow='true'] .stageControls {
+  flex-direction: column-reverse;
+  align-items: flex-start;
+}
+
+/* The smallest phones have no room there: Turn takes the top corner, beside the hoop. */
+.stage[data-narrow='true'][data-short='true'] .stageControls {
+  top: 12px;
+  justify-content: space-between;
+}
+
+.stage[data-narrow='true'][data-short='true'] .turnControls {
+  flex-direction: column;
+}
+
+.stage[data-narrow='true'][data-short='true'] .turnControls button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.stage[data-narrow='true'][data-short='true'] .turnControls b {
+  min-width: 0;
+}
+
+.zoomControls {
   display: flex;
   align-items: stretch;
   border-radius: 10px;
@@ -540,7 +581,6 @@
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   overflow: hidden;
-  z-index: 4;
   transition: opacity 220ms ease;
 }
 
@@ -720,6 +760,104 @@
   font-family: var(--s-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.zoomControls.turnControls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.stage[data-narrow='true'] .turnControls button {
+  height: 44px;
+  padding: 0 12px;
+}
+
+/* A small phone's stage has little picture to spare. */
+.stage[data-short='true'] .turnWord {
+  display: none;
+}
+
+.zoomControls.turnControls button[aria-pressed='true'] {
+  background: #f5f0e8;
+  color: #111111 !important;
+}
+
+.stageLight .zoomControls.turnControls button[aria-pressed='true'] {
+  background: #111111;
+  color: #ffffff !important;
+}
+
+.uprightButton b {
+  min-width: 4ch;
+  font-family: var(--s-mono);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The hoop that turns the picture. Paper and ink, so it doesn't tint the colors it surrounds. */
+.hoop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  outline: none;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hoop svg {
+  display: block;
+}
+
+.hoopEdge {
+  stroke: rgba(17, 17, 17, 0.6);
+  stroke-width: 19;
+}
+
+.hoop:focus-visible .hoopEdge {
+  stroke: #111111;
+  stroke-width: 24;
+}
+
+.hoopOuter {
+  stroke: #f5f0e8;
+  stroke-width: 8;
+}
+
+.hoopInner {
+  stroke: #ded6c8;
+  stroke-width: 8;
+}
+
+.hoopNotch {
+  stroke: rgba(17, 17, 17, 0.36);
+  stroke-width: 1;
+}
+
+.hoopClasp {
+  fill: #fcfaf5;
+  stroke: #111111;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+/* What a thumb can take hold of, wider than what is drawn. */
+.hoopGrip {
+  stroke: transparent;
+  stroke-width: 44;
+  pointer-events: stroke;
+  touch-action: none;
+  cursor: grab;
+}
+
+.hoopGrip:active {
+  cursor: grabbing;
 }
 
 .loupeWrap {
@@ -2182,7 +2320,7 @@
   height: min(calc(292px + env(safe-area-inset-bottom, 0px)), 52dvh);
 }
 
-.threadWorkspace .zoomControls {
+.threadWorkspace .stageControls {
   left: 12px;
   bottom: 12px;
 }

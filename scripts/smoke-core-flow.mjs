@@ -1598,6 +1598,229 @@ const pieceBackupFlow = (name, options) => pieceRun(`${name}-piece-backup`, opti
   assert.deepEqual([await library(), await app.pieces()], [[hex], []])
 }, true)
 
+/** The hoop turns the picture and nothing else does; a turned picture reads the same colors. */
+const turnFlow = (name, options, layoutOnly = false) => pieceRun(`${name}-turn`, options, async app => {
+  const { page, touch } = app
+  page.setDefaultTimeout(10000)
+  await app.open()
+  const hoop = page.getByRole('slider', { name: 'Turn the picture', exact: true })
+  const turn = page.getByRole('button', { name: /^Turn the picture/ })
+  const upright = page.getByRole('button', { name: /^Back to upright/ })
+  // Read in one step: the button goes away when the picture is upright.
+  const angle = () => page.evaluate(() => Number(document.querySelector('button[aria-label^="Back to upright"]')?.getAttribute('aria-label').match(/(\d+) degrees/)[1] ?? 0))
+  const angleIs = (degrees, message) => app.becomes(angle, degrees, message)
+  // Long enough for any glide to end.
+  const rest = async () => { await page.waitForTimeout(420) }
+  const cdp = await page.context().newCDPSession(page)
+  const fingers = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }, id) => ({ id, x, y })) })
+  const middle = async () => {
+    const { left, top, scale } = await app.fitted()
+    return { x: left + 500 * scale, y: top + 500 * scale }
+  }
+  const around = ({ x, y }, r, degrees) => ({ x: x + r * Math.cos(degrees * Math.PI / 180), y: y + r * Math.sin(degrees * Math.PI / 180) })
+  const drag = async points => {
+    if (touch) await fingers('touchStart', [points[0]])
+    else { await page.mouse.move(points[0].x, points[0].y); await page.mouse.down() }
+    for (const point of points.slice(1)) {
+      if (touch) await fingers('touchMove', [point])
+      else await page.mouse.move(point.x, point.y)
+    }
+    await page.waitForTimeout(90) // a still finger, so letting go throws nothing
+    if (touch) await fingers('touchEnd', [])
+    else await page.mouse.up()
+  }
+  const radius = async () => {
+    const { width, height } = await canvas(page).boundingBox()
+    return Math.min(360, Math.min(Math.floor(width), Math.floor(height)) / 2 - 22)
+  }
+  /** Turns the hoop with the finger, from one direction around it. */
+  const turnHoop = async (from, by) => {
+    const center = await middle(), r = await radius(), steps = Math.max(1, Math.ceil(Math.abs(by) / 8))
+    await drag(Array.from({ length: steps + 1 }, (_, i) => around(center, r, from + by * i / steps)))
+    await rest()
+  }
+  /** Where a picture pixel is at Fit, with the picture turned. */
+  const turnedPlace = async ([x, y], degrees) => {
+    const { width, height } = await canvas(page).boundingBox(), w = Math.floor(width), h = Math.floor(height), room = w < 600 ? 24 : 48
+    const t = degrees * Math.PI / 180, cos = Math.cos(t), sin = Math.sin(t)
+    const scale = Math.min(w - room, h - room) / (1000 * (Math.abs(cos) + Math.abs(sin)))
+    const center = await middle(), dx = x + .5 - 500, dy = y + .5 - 500
+    return { x: center.x + (dx * cos - dy * sin) * scale, y: center.y + (dx * sin + dy * cos) * scale }
+  }
+  const reads = async (pixel, hex, degrees) => {
+    await app.hitAt(await turnedPlace(pixel, degrees))
+    await app.settled(`Sampled ${hex}`)
+  }
+  const readsAll = async degrees => {
+    await reads(RED, '#A34628', degrees)
+    await reads(BLUE_NEAR, '#2F6F9F', degrees)
+    await reads(BLACK, '#161B13', degrees)
+  }
+  const inFront = async target => {
+    const { x, y, width, height } = await target.boundingBox()
+    return target.evaluate((element, at) => element.contains(document.elementFromPoint(at.x, at.y)), { x: x + width / 2, y: y + height / 2 })
+  }
+
+  // The hoop stays on the stage, and leaves every control on it and the card in reach.
+  assert.equal(await hoop.count(), 0, 'The hoop is out before Turn')
+  await app.press(turn)
+  const stage = await canvas(page).boundingBox(), band = await page.locator('[class*="hoopEdge"]').boundingBox()
+  assert.ok(band.x >= stage.x && band.y >= stage.y && band.x + band.width <= stage.x + stage.width && band.y + band.height <= stage.y + stage.height, 'The hoop leaves the stage')
+  for (const control of [turn, page.getByRole('button', { name: 'Zoom in (+)', exact: true }), page.getByRole('button', { name: /^Hold to squint/ })]) {
+    assert.ok(await inFront(control), `The hoop covers ${await control.innerText()}`)
+  }
+  if (touch) assert.ok((await turn.boundingBox()).height >= 44, 'Turn is hard to hit with a thumb')
+  await turnHoop(-60, 100)
+  assert.equal(await angle(), 100)
+  assert.ok(await inFront(upright), 'The hoop covers the way back')
+  await page.screenshot({ path: path.join(artifacts, `${name}-turn-hoop.png`) })
+  if (layoutOnly) {
+    // The smallest phone has the least room: Turn keeps off the map's own buttons too.
+    await app.press(page.getByRole('tab', { name: 'Map', exact: true }))
+    const mapButton = page.getByRole('button', { name: 'Map', exact: true })
+    await mapButton.waitFor()
+    const boxes = await Promise.all([turn, upright, mapButton].map(target => target.boundingBox()))
+    const [map, ...ours] = [boxes[2], boxes[0], boxes[1]]
+    for (const box of ours) {
+      assert.ok(box.x + box.width <= map.x || box.y + box.height <= map.y || box.y >= map.y + map.height, `The turn buttons cover Map: ${JSON.stringify(boxes)}`)
+    }
+    return {}
+  }
+  await app.press(upright)
+  await angleIs(0, 'Upright did not put it back')
+
+  // Taking hold of it anywhere moves nothing, and it follows across the seam and around more than once.
+  for (const from of [-90, 0, 60, 178]) {
+    await turnHoop(from, 0)
+    assert.equal(await angle(), 0, `Grabbing at ${from} turned the picture`)
+  }
+  await turnHoop(150, 397)
+  assert.equal(await angle(), 37)
+  await turnHoop(-20, -700)
+  assert.equal(await angle(), 57)
+  await app.press(upright)
+  await angleIs(0)
+  await rest()
+
+  // Settles on a quarter turn when it is close, and the same spots read the same colors.
+  await app.press(turn)
+  await readsAll(0)
+  await app.press(turn)
+  await turnHoop(-45, 87)
+  assert.equal(await angle(), 90, 'It did not settle')
+  await app.press(turn)
+  assert.equal(await hoop.count(), 0)
+  assert.equal(await angle(), 90, 'Hiding the hoop changed the angle')
+  await readsAll(90)
+  await app.press(turn)
+  await turnHoop(-45, 92)
+  assert.equal(await angle(), 180)
+  await app.press(turn)
+  await readsAll(180)
+  await app.press(turn)
+  await turnHoop(-45, 33)
+  assert.equal(await angle(), 213)
+  await app.press(turn)
+  await readsAll(213)
+
+  // A new tool keeps the angle.
+  await app.press('Paint')
+  await rest()
+  assert.equal(await angle(), 213, 'Paint lost the angle')
+  await app.press('Thread')
+  await rest()
+  assert.equal(await angle(), 213, 'Thread lost the angle')
+
+  // Zoomed in, a pinch with a twist zooms and nothing more, with the hoop away or out.
+  const fit = page.getByTitle('Fit to window (0)')
+  const zoomIn = async () => {
+    const at = await turnedPlace(NOISE, await angle())
+    if (touch) {
+      for (let round = 0; round < 3; round++) {
+        await fingers('touchStart', [around(at, 20, 0), around(at, 20, 180)])
+        for (let twist = 0; twist <= 70; twist += 10) await fingers('touchMove', [around(at, 20 + twist, twist), around(at, 20 + twist, 180 + twist)])
+        await fingers('touchEnd', [])
+      }
+    } else { await page.mouse.move(at.x, at.y); await page.mouse.wheel(0, -1700) }
+    await rest()
+    assert.ok(parseInt(await fit.innerText()) >= 1000, `Zoomed only to ${await fit.innerText()}`)
+  }
+  await zoomIn()
+  assert.equal(await angle(), 213, 'A twisting pinch turned the picture')
+  if (touch) {
+    await app.press(turn)
+    const center = await middle()
+    await fingers('touchStart', [around(center, 40, 0), around(center, 40, 180)])
+    for (let twist = 0; twist <= 60; twist += 10) await fingers('touchMove', [around(center, 40, twist), around(center, 40, 180 + twist)])
+    await fingers('touchEnd', [])
+    assert.equal(await angle(), 213, 'A twisting pinch inside the hoop turned the picture')
+    await app.press(turn)
+  }
+
+  // The picture moves with the finger: the pixel that was under it still is. Every pixel here is a different color.
+  await app.press('Fine')
+  const center = await middle()
+  const read = async at => {
+    const before = await app.shown().catch(() => null)
+    await app.hitAt(at)
+    await page.waitForTimeout(250)
+    return { before, hex: (await app.settled('Sampled #')).hex }
+  }
+  const zoomed = await fit.innerText()
+  const there = await read(center)
+  await drag([center, { x: center.x + 30, y: center.y + 12 }, { x: center.x + 70, y: center.y - 45 }])
+  await rest()
+  assert.equal((await read({ x: center.x + 70, y: center.y - 45 })).hex, there.hex, 'The picture slid under the finger')
+  assert.equal(await fit.innerText(), zoomed)
+
+  // Turning keeps the pixel in the middle in the middle.
+  const held = (await read(center)).hex
+  await app.press(turn)
+  for (const by of [57, 90, 75]) {
+    await turnHoop(-45, by)
+    await read({ x: center.x + 40, y: center.y })
+    assert.equal((await read(center)).hex, held, `Turning by ${by} moved the middle`)
+  }
+  const last = await angle()
+  assert.equal(last, (213 + 57 + 90 + 75) % 360)
+
+  // Fit changes the zoom and the place, never the angle, and all of the picture shows.
+  await app.press(fit)
+  await page.waitForFunction(() => document.querySelector('[title="Fit to window (0)"]')?.textContent.trim() === 'Fit')
+  assert.equal(await angle(), last, 'Fit changed the angle')
+  await app.press(turn)
+  await app.press('Stitch')
+  await readsAll(last)
+  await page.screenshot({ path: path.join(artifacts, `${name}-turn-fit.png`) })
+
+  if (!touch) {
+    await app.press(upright)
+    await angleIs(0)
+    await app.press(turn)
+    await hoop.focus()
+    for (const [key, degrees] of [['ArrowRight', 5], ['Shift+ArrowUp', 50], ['ArrowLeft', 45], ['Shift+ArrowDown', 0], ['ArrowDown', 355], ['Home', 0], ['ArrowRight', 5]]) {
+      await page.keyboard.press(key)
+      await angleIs(degrees, `${key} went elsewhere`)
+      await rest()
+    }
+    assert.equal(await hoop.getAttribute('aria-valuetext'), '5 degrees')
+    // A key pressed while the picture is still gliding upright counts from upright.
+    for (const key of ['Shift+ArrowRight', 'Shift+ArrowRight', 'Home', 'ArrowRight']) await page.keyboard.press(key)
+    await rest()
+    assert.equal(await angle(), 5, 'A key during the glide started from the old angle')
+  }
+
+  // A new picture starts upright, with the hoop away. The turned one left nothing behind.
+  assert.deepEqual((await app.pieces()).flatMap(piece => piece.threads), [])
+  await app.replace(pieceCopyPath)
+  await rest()
+  assert.equal(await angle(), 0, 'A new picture opened turned')
+  assert.equal(await hoop.count(), 0)
+  await readsAll(0)
+  await cdp.detach()
+  return { last }
+})
+
 const desktop = { viewport: { width: 1440, height: 900 } }
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
 const smallPhone = { viewport: { width: 320, height: 553 }, isMobile: true, hasTouch: true }
@@ -1628,6 +1851,12 @@ const flows = {
     () => pieceBesideFlow('phone-390', phone),
     () => pieceBesideFlow('phone-320', smallPhone),
     () => pieceBackupFlow('desktop-1440', desktop),
+  ],
+  turn: [
+    drawPiecePicture,
+    () => turnFlow('desktop-1440', desktop),
+    () => turnFlow('phone-390', phone),
+    () => turnFlow('phone-320', smallPhone, true),
   ],
   storage: [storageFailures],
   boundaries: [imageAndSolverBoundaries],

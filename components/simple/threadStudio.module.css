@@ -1885,6 +1885,11 @@
   transition: opacity 150ms ease;
 }
 
+/* Clear of Turn, which is above the zoom buttons on a narrow stage. */
+[data-narrow='true'] .hoverThreadPill {
+  bottom: 110px;
+}
+
 [data-interacting='true'] .hoverThreadPill {
   opacity: 0;
 }

@@ -126,8 +126,8 @@ export function useCanvasSetupState({ originalSource, palette }: UseCanvasSetupS
   )
 
   const drawGuide = useCallback(
-    (ctx: CanvasRenderingContext2D, image: ImageCrop) => {
-      if (canvasDraft) drawTransferOverlay(ctx, image, canvasDraft.face, guideMarks, canvasDraft.grid)
+    (ctx: CanvasRenderingContext2D, image: ImageCrop, angle: number) => {
+      if (canvasDraft) drawTransferOverlay(ctx, image, canvasDraft.face, guideMarks, canvasDraft.grid, angle)
     },
     [canvasDraft, guideMarks],
   )

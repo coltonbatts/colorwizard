@@ -1,3 +1,4 @@
+import { drawUpright } from '@/lib/pictureView/upright'
 import { columnLabel, gridSegments, type CanvasFace, type ImageCrop, type ImagePoint } from '@/lib/paint/canvasSetup'
 
 export function cropCanvas(source: HTMLCanvasElement, crop: ImageCrop): HTMLCanvasElement {
@@ -12,18 +13,24 @@ export function cropCanvas(source: HTMLCanvasElement, crop: ImageCrop): HTMLCanv
   return result
 }
 
+/** `angle` is how far the caller has turned the context; the letters and numbers are turned back. */
 export function drawTransferOverlay(
   ctx: CanvasRenderingContext2D,
   image: ImageCrop,
   face: CanvasFace,
   landmarks: Array<{ index: number; position: ImagePoint | null; isTrial: boolean }>,
   showGrid: boolean,
+  angle = 0,
 ) {
   const { x, y, width, height } = image
   const columns = gridSegments(face.width)
   const rows = gridSegments(face.height)
   const scaleX = width / face.width
   const scaleY = height / face.height
+  const label = (text: string, cx: number, cy: number) => drawUpright(ctx, angle, cx, cy, (tx, ty) => {
+    ctx.strokeText(text, tx, ty)
+    ctx.fillText(text, tx, ty)
+  })
   ctx.save()
   ctx.beginPath()
   ctx.rect(x, y, width, height)
@@ -46,10 +53,6 @@ export function drawTransferOverlay(
     ctx.strokeStyle = 'rgba(255, 246, 220, 0.68)'
     ctx.stroke()
 
-    const label = (text: string, cx: number, cy: number) => {
-      ctx.strokeText(text, cx, cy)
-      ctx.fillText(text, cx, cy)
-    }
     ctx.font = 'bold 11px monospace'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
@@ -82,8 +85,7 @@ export function drawTransferOverlay(
     const labelY = Math.max(y + 8, Math.min(y + height - 8, cy - 8))
     ctx.lineWidth = 3
     ctx.lineJoin = 'round'
-    ctx.strokeText(String(index), labelX, labelY)
-    ctx.fillText(String(index), labelX, labelY)
+    label(String(index), labelX, labelY)
   }
   ctx.restore()
 }
