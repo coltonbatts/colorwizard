@@ -12,3 +12,8 @@ it('sizes the desktop workbench to the space under the project bar', () => {
     /\.tauri-project-shell \.workbench-shell,\s*\.tauri-project-shell \.mobile-core-shell \{ height: 100%; min-height: 0; \}/,
   )
 })
+
+// It covers the workbench, whose empty canvas showed through as a dark strip.
+it('gives the empty project screen its own background', () => {
+  expect(read('app/globals.css')).toMatch(/\.tauri-project-shell \.desktop-empty-swiss \{[^}]*background: var\(--paper-shell\);/)
+})

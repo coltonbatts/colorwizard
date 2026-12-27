@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { isDesktopApp } from '@/lib/desktop/detect'
 import { listProjects, createProject, deleteProject, resolveTauriImageSrc, loadPalettes, loadPinnedColors, type ProjectInfo } from '@/lib/desktop/tauriClient'
+import { deleteSessionTray } from '@/lib/sessionTray'
 import { PALETTE_MAP } from '@/lib/spectral/palette'
 import {
   DEFAULT_DESKTOP_WORKSPACE_PREFERENCES,
@@ -241,7 +242,7 @@ export default function ProjectGallery({
     const { confirm } = await import('@tauri-apps/plugin-dialog')
     const approved = await confirm(`Delete “${project.name}”? This cannot be undone.`, { title: 'Delete project', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Cancel' })
     if (!approved) return
-    try { await deleteProject(project.id); await refresh() }
+    try { await deleteProject(project.id); deleteSessionTray(project.id); await refresh() }
     catch (error) { setErrMsg(String(error)) }
   }
 
