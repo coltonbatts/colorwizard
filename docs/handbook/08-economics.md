@@ -1,6 +1,8 @@
 # 08 · Founder economics
 [Handbook](README.md) / Illustrative USD cash scenarios
 
+**Operating limit** [D2](decisions.md) caps current project spending at $200 per month. The scenarios below explore a future commercial operation. They do not change the cap or establish a founder salary.
+
 **Decision** Can a realistic stream of first-time purchasers support the time this product demands? No verified sales, personal draw, traffic, tax, operating cost or retention figures were supplied. Every input is hypothetical. No personal financial data should enter this repository.
 
 ## Run and change the model

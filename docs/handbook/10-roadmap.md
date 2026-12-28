@@ -1,11 +1,11 @@
 # 10 · Ninety days to a decision
 [Handbook](README.md) / Day 1 begins with founder approval
 
-This is a proposed research schedule for one person. Target 12–15 hours per week, plus drying time and participant availability. If actual capacity is lower, extend the schedule. Never fill missing cases with simulated data. The founder owns all work. Seek a separate judge for physical comparisons.
+This is a proposed research schedule for one person. D2 sets 20 hours per week and a $200 monthly operating cap. Allow calendar time for drying and participant availability. If actual capacity is lower, extend the schedule. Never fill missing cases with simulated data. The founder owns all work. Seek a separate judge for physical comparisons.
 
 | Days | Work | Exit evidence |
 |---|---|---|
-| 1–3 | Apply D1 and resolve D2–D3, inventory prior offers and identify a reproducible pilot build. Rehearse one comparison. | Decision entries, pilot identifier, private folder, blank sheets and exclusion rules |
+| 1–3 | Apply D1–D2 and resolve D3, inventory prior offers and identify a reproducible pilot build. Rehearse one comparison. | Decision entries, pilot identifier, private folder, blank sheets and exclusion rules |
 | 4–10 | Ten interviews across two channels. Observe work before showing software. | Ten de-identified episode records, including counterexamples |
 | 11–14 | Five more interviews and three independent thread checks (T1). Analyze frequency, severity and workarounds. | E1 review. If weak, interview preparation-first painters before proceeding. |
 | 15–21 | Run ten E2 sessions. Rehearse recovery with synthetic data. Establish controlled lighting and drying protocol. | First failure map, restore gap list and measurement baseline |
@@ -27,4 +27,8 @@ This is a proposed research schedule for one person. Target 12–15 hours per we
 
 ## Weekly allocation
 
-Monday 1 hour reviewing evidence. Tuesday and Wednesday 6 hours combined for observation and physical work. Thursday 3 hours for interviews or channel tests. Friday 2 hours for synthesis and decisions. Reserve remaining time for support and buffer. During enrollment shift time from distribution to follow-up. Every Friday identify one action to stop.
+Proposed 20-hour week. Reserve 6 hours for physical trials, 5 for interviews and recruitment, 3 for technical verification, 2 for distribution research, 2 for synthesis and decisions, and 2 for support or delays. During enrollment shift time from distribution to follow-up. Every Friday identify one action to stop.
+
+## Monthly spending plan
+
+Proposed split within the confirmed $200 cap. Reserve $60 for paint and supplies, $50 for participant incentives, $25 for infrastructure, $40 for marketing experiments and $25 for contingencies. Check remaining funds before promising incentives. If all 15 initial interviews fall in one month, the proposed incentive pool cannot cover even $5 each. Recruit volunteers or reallocate before making commitments.
