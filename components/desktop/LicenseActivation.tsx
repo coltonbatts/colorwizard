@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { useState, useEffect, useCallback, useId, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback, useId, useRef } from 'react'
 import { isDesktopApp } from '@/lib/desktop/detect'
 import { validateLicenseKey, setLicenseKey, getLicenseKey } from '@/lib/desktop/tauriClient'
 
@@ -13,8 +13,26 @@ interface LicenseActivationProps {
   demo?: boolean
 }
 
+// Only recognize complete keys. An incomplete edit, typo or extra digit must
+// remain visible rather than silently changing which key gets submitted.
+function completeKey(text: string) {
+  const match = /^(\s*(?:cw[-\s]*)?)([a-f0-9]{4})([-\s]*)([a-f0-9]{4})([-\s]*)([a-f0-9]{4})\s*$/i.exec(text)
+  if (!match) return null
+  const [, prefix, first, gap, second, lastGap, third] = match
+  const value = ('CW-' + first + '-' + second + '-' + third).toUpperCase()
+  // Map the caret within each group, preserving either side of a separator.
+  const position = (offset: number) => {
+    const index = offset - prefix.length
+    if (index <= 4) return 3 + Math.max(0, index)
+    if (index <= 8 + gap.length) return 8 + Math.max(0, index - 4 - gap.length)
+    return 13 + Math.max(0, Math.min(4, index - 8 - gap.length - lastGap.length))
+  }
+  return { value, position }
+}
+
 export default function LicenseActivation({ onActivated, demo = false }: LicenseActivationProps) {
-  const [key, setKey] = useState('')
+  const [entry, setEntry] = useState({ value: '', caret: 0 })
+  const key = entry.value
   const [error, setError] = useState<string | null>(null)
   const [isValidating, setIsValidating] = useState(false)
   const [hasChecked, setHasChecked] = useState(false)
@@ -43,14 +61,19 @@ export default function LicenseActivation({ onActivated, demo = false }: License
       return
     }
 
+    const complete = completeKey(key)
+    if (!complete) {
+      setError('Check the 12 digits or letters A–F. The CW- prefix is optional.')
+      return
+    }
     setIsValidating(true)
     setError(null)
 
-    const trimmed = key.trim().toUpperCase()
-    const valid = await validateLicenseKey(trimmed)
+    const formatted = complete.value
+    const valid = await validateLicenseKey(formatted)
 
     if (valid) {
-      await setLicenseKey(trimmed)
+      await setLicenseKey(formatted)
       onActivated()
     } else {
       setError('Invalid license key. Please check and try again.')
@@ -65,47 +88,34 @@ export default function LicenseActivation({ onActivated, demo = false }: License
     }
   }
 
-  const formatKey = (raw: string): string => {
-    const hex = raw.toUpperCase().replace(/[^A-F0-9]/g, '')
-    const parts = ['CW']
-    if (hex.length > 0) parts.push(hex.slice(0, 4))
-    if (hex.length > 4) parts.push(hex.slice(4, 8))
-    if (hex.length > 8) parts.push(hex.slice(8, 12))
-    return parts.join('-')
+  useLayoutEffect(() => {
+    inputRef.current?.setSelectionRange(entry.caret, entry.caret)
+  }, [entry])
+
+  const edit = (text: string, caret: number, deleting = false) => {
+    const complete = deleting ? null : completeKey(text)
+    const value = complete?.value ?? text
+    setEntry({
+      value,
+      caret: complete && text.toUpperCase() !== value ? complete.position(caret) : caret,
+    })
+    setError(null)
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const cursorPos = e.target.selectionStart || 0
-    const beforeFormat = e.target.value
-
-    const formatted = formatKey(beforeFormat)
-
-    const hexBefore = beforeFormat.slice(0, cursorPos).replace(/[^A-Fa-f0-9]/g, '')
-    const baseLen = 3
-    let newCursor = baseLen
-    newCursor += Math.min(hexBefore.length, 4)
-    if (hexBefore.length > 4) newCursor += 1
-    newCursor += Math.min(Math.max(hexBefore.length - 4, 0), 4)
-    if (hexBefore.length > 8) newCursor += 1
-    newCursor += Math.min(Math.max(hexBefore.length - 8, 0), 4)
-
-    setKey(formatted)
-
-    requestAnimationFrame(() => {
-      if (inputRef.current) {
-        inputRef.current.setSelectionRange(newCursor, newCursor)
-      }
-    })
-
-    setError(null)
+    const { value, selectionStart } = e.currentTarget
+    const input = e.nativeEvent as InputEvent
+    edit(value, selectionStart ?? value.length, input.inputType?.startsWith('delete'))
   }
 
-  const handlePaste = (e: React.ClipboardEvent) => {
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     e.preventDefault()
-    const pasted = e.clipboardData.getData('text')
-    const formatted = formatKey(pasted)
-    setKey(formatted)
-    setError(null)
+    const input = e.currentTarget
+    const start = input.selectionStart ?? input.value.length
+    const end = input.selectionEnd ?? start
+    const pasted = e.clipboardData.getData('text/plain').trim()
+    if (!pasted) return
+    edit(input.value.slice(0, start) + pasted + input.value.slice(end), start + pasted.length)
   }
 
   if (!isDesktopApp() || !hasChecked) return null
@@ -142,7 +152,8 @@ export default function LicenseActivation({ onActivated, demo = false }: License
             onPaste={handlePaste}
             onKeyDown={handleKeyDown}
             placeholder="CW-XXXX-XXXX-XXXX"
-            maxLength={15}
+            spellCheck={false}
+            autoCorrect="off"
             aria-describedby={error ? `${inputId}-error` : undefined}
             aria-invalid={Boolean(error)}
             className={`min-h-12 w-full border bg-paper-elevated px-4 py-3 text-center font-mono text-lg tracking-widest text-ink placeholder:text-ink-faint transition-[background-color,border-color,box-shadow] duration-200 focus:outline-none focus:ring-2 focus:ring-subsignal/40 focus:border-subsignal ${

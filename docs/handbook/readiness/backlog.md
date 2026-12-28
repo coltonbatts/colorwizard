@@ -72,6 +72,8 @@ The v2 library backup contains saved library and thread pieces. Studio, custom p
 
 ### Preserve the key a buyer enters
 
+**Input fix verified locally · Receipt check pending.** Run `npm run smoke:activation` for the React editing cases. An isolated macOS debug package rejected the invalid example and accepted the repository’s positive test fixture through native validation, storage, readback and gallery entry. Before closing the purchase check, paste a test key from the actual checkout receipt into a fresh packaged install and confirm activation. Keep credentials out of logs and screenshots.
+
 In the real React form with synthetic input, pasting CW-1234-5678-90AB yielded CW-C123-4567-890A. Sequential entry also duplicated prefix characters. The placeholder is 17 characters and maxLength is 15.
 
 **Close when** — Test full and bare paste, typing, delete, select-all and editing the middle. Preserve all payload characters and position. Verify purchase-issued test credentials on the packaged build.
