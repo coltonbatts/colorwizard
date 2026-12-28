@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { usePaletteStore } from '@/lib/store/usePaletteStore'
-import { useStudio } from '@/lib/store/useStudio'
+import { studioSync, useStudio } from '@/lib/store/useStudio'
 import { usePaintPalette } from '@/components/simple/PaintPalette'
 import {
   makeCustomTube,
@@ -25,6 +25,11 @@ export default function Studio() {
   const active = usePaintPalette()
   const store = usePaletteStore()
   const { tubes, notes, materials, trials } = useStudio()
+  useEffect(() => () => studioSync.setEditing(false), [])
+  const noteEvents = {
+    onFocus: () => studioSync.setEditing(true),
+    onBlur: () => studioSync.setEditing(false),
+  }
   const [tab, setTab] = useState(0)
   const [adding, setAdding] = useState(false)
   const [sampling, setSampling] = useState(false)
@@ -62,7 +67,7 @@ export default function Studio() {
       store.setActivePalette(id)
     } else store.updatePalette({ ...active, colors })
     if (color.hex && !tubes.some((t) => t.id === color.id))
-      useStudio.setState({ tubes: [color, ...tubes] })
+      useStudio.setState(({ tubes }) => ({ tubes: [color, ...tubes] }))
   }
   return (
     <main className={d.page}>
@@ -140,9 +145,9 @@ export default function Studio() {
                     return
                   }
                   change(tube, false)
-                  useStudio.setState({
+                  useStudio.setState(({ notes }) => ({
                     notes: { ...notes, [tube.id]: String(f.get('note')) },
-                  })
+                  }))
                   setAdding(false)
                 }}
               >
@@ -230,11 +235,12 @@ export default function Studio() {
                         <textarea
                           aria-label={p.name + ' notes'}
                           placeholder="Brand, medium, pigment code…"
+                          {...noteEvents}
                           value={notes[p.id] || ''}
                           onChange={(e) =>
-                            useStudio.setState({
+                            useStudio.setState(({ notes }) => ({
                               notes: { ...notes, [p.id]: e.target.value },
-                            })
+                            }))
                           }
                         />
                       </details>
@@ -248,9 +254,9 @@ export default function Studio() {
                         ) && (
                           <button
                             onClick={() =>
-                              useStudio.setState({
+                              useStudio.setState(({ tubes }) => ({
                                 tubes: tubes.filter((t) => t.id !== p.id),
-                              })
+                              }))
                             }
                           >
                             Forget tube
@@ -274,7 +280,7 @@ export default function Studio() {
                 const f = new FormData(e.currentTarget)
                 const name = String(f.get('name')).trim()
                 if (!name) return
-                useStudio.setState({
+                useStudio.setState(({ materials }) => ({
                   materials: [
                     {
                       id: generatePaletteId(),
@@ -284,7 +290,7 @@ export default function Studio() {
                     },
                     ...materials,
                   ],
-                })
+                }))
                 e.currentTarget.reset()
               }}
             >
@@ -307,9 +313,9 @@ export default function Studio() {
                 </span>
                 <button
                   onClick={() =>
-                    useStudio.setState({
+                    useStudio.setState(({ materials }) => ({
                       materials: materials.filter((v) => v.id !== m.id),
-                    })
+                    }))
                   }
                 >
                   Remove
@@ -362,13 +368,14 @@ export default function Studio() {
                 <input
                   aria-label="Mix notes"
                   placeholder="Lighting, surface, wet or dry…"
+                  {...noteEvents}
                   value={t.note}
                   onChange={(e) =>
-                    useStudio.setState({
+                    useStudio.setState(({ trials }) => ({
                       trials: trials.map((v) =>
-                        v === t ? { ...v, note: e.target.value } : v,
+                        v.id === t.id ? { ...v, note: e.target.value } : v,
                       ),
-                    })
+                    }))
                   }
                 />
                 <a
@@ -383,9 +390,9 @@ export default function Studio() {
                 </a>
                 <button
                   onClick={() =>
-                    useStudio.setState({
+                    useStudio.setState(({ trials }) => ({
                       trials: trials.filter((v) => v.id !== t.id),
-                    })
+                    }))
                   }
                 >
                   Remove

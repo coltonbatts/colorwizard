@@ -3,11 +3,13 @@ import { balance } from '@/lib/paint/doctor'
 import s from './doctor.module.css'
 
 export default function Sampler({
+  confirmUnchanged = false,
   title,
   value,
   save,
   close,
 }: {
+  confirmUnchanged?: boolean
   title: string
   value: string
   save: (v: string) => void
@@ -22,6 +24,10 @@ export default function Sampler({
   const [gray, setGray] = useState<number[] | null>(null)
   const [neutral, setNeutral] = useState(false)
   const [message, setMessage] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const unchanged =
+    confirmUnchanged && hex.toLowerCase() === value.toLowerCase()
+  useEffect(() => setConfirm(false), [hex])
   const [picked, setPicked] = useState(true)
   useEffect(() => {
     dialog.current?.showModal()
@@ -210,9 +216,11 @@ export default function Sampler({
         <button
           className={s.primary}
           disabled={!valid || !picked || neutral || live}
-          onClick={() => save(hex.toUpperCase())}
+          onClick={() =>
+            unchanged && !confirm ? setConfirm(true) : save(hex.toUpperCase())
+          }
         >
-          Use color
+          {unchanged && confirm ? 'Confirm same color' : 'Use color'}
         </button>
       </div>
     </dialog>

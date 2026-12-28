@@ -5,6 +5,24 @@ import { persist } from 'zustand/middleware'
 import { DEFAULT_PALETTE, Palette, PaletteColor } from '../types/palette'
 import { safeStorage } from './storage'
 
+import { sharedRecords, EditConflict } from './sharedRecords'
+import { isDesktopApp } from '../desktop/detect'
+
+// Palette selection and the active flags form one invariant. Resolve
+// conflicting selections as a unit rather than creating two active palettes.
+export const paletteSync = sharedRecords('colorwizard-palettes',
+    { palettes: [DEFAULT_PALETTE] },
+    data => Array.isArray(data?.palettes),
+    (base, mine, theirs, choice) => {
+        const old = JSON.stringify(base)
+        const local = JSON.stringify(mine)
+        const remote = JSON.stringify(theirs)
+        if (local === old || local === remote) return theirs
+        if (old === remote || choice === 'mine') return mine
+        if (choice === 'theirs') return theirs
+        throw new EditConflict()
+    })
+
 interface PaletteState {
     palettes: Palette[]
     setPalettes: (palettes: Palette[]) => void
@@ -67,7 +85,7 @@ export const usePaletteStore = create<PaletteState>()(
         }),
         {
             name: 'colorwizard-palettes',
-            storage: safeStorage,
+            storage: isDesktopApp() ? (safeStorage as typeof paletteSync.storage) : paletteSync.storage,
             partialize: (state) => ({
                 palettes: state.palettes,
             }),

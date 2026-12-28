@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   compare,
   correct,
@@ -14,15 +14,33 @@ import PaintPalette, { usePaintPalette } from '@/components/simple/PaintPalette'
 import Sampler from './Sampler'
 import s from './doctor.module.css'
 
-import { useStudio } from '@/lib/store/useStudio'
+import { studioSync, useStudio } from '@/lib/store/useStudio'
 import { recalled, previousTrials, type Trial } from '@/lib/paint/living'
 import { generatePaletteId } from '@/lib/types/palette'
 const demo = ['#DF946E', '#995454']
 export default function Doctor() {
   const trials = useStudio((state) => state.trials)
   const [pending, setPending] = useState<Trial | null>(null)
-  const [saved, setSaved] = useState(false)
+  const [savedId, setSaved] = useState<string | null>(null)
+  const phase = studioSync.usePhase()
+  const saved = phase === 'ready' && trials.some((t) => t.id === savedId)
+  const measuring = useRef<Pick<Trial, 'steps' | 'predicted'> | null>(null)
   const palette = usePaintPalette()
+  const signature = JSON.stringify([palette.id, palette.colors])
+  const previous = useRef(signature)
+  const [announcement, announce] = useState('')
+  useEffect(() => {
+    if (previous.current === signature) return
+    previous.current = signature
+    window.speechSynthesis?.cancel()
+    announce(
+      'Palette updated · ' +
+        palette.name +
+        ' · ' +
+        palette.colors.length +
+        ' tubes. New suggestions use these paints.',
+    )
+  }, [signature, palette.name, palette.colors.length])
   const [target, setTarget] = useState(demo[0])
   const [samples, setSamples] = useState([demo[1]])
   const [edit, setEdit] = useState('')
@@ -43,8 +61,8 @@ export default function Doctor() {
     [palette],
   )
   const past = useMemo(
-    () => previousTrials(trials, sample || '', paints),
-    [trials, sample, paints],
+    () => previousTrials(example ? [] : trials, sample || '', paints),
+    [example, trials, sample, paints],
   )
   const estimate = useMemo(
     () =>
@@ -59,7 +77,7 @@ export default function Doctor() {
     [target, sample, paints, past],
   )
   const memory =
-    sample && estimate && estimate.error >= 0.025
+    !example && sample && estimate && estimate.error >= 0.025
       ? recalled(trials, target, sample, paints)
       : undefined
   const observed = estimate ? past.get(recipeKey(estimate.steps)) : undefined
@@ -77,8 +95,8 @@ export default function Doctor() {
     const entry = half
       ? { ...pending, ...halfTrial(pending.base, pending.steps) }
       : pending
-    useStudio.setState({ trials: [entry, ...trials] })
-    setSaved(true)
+    useStudio.setState((state) => ({ trials: [entry, ...state.trials] }))
+    setSaved(entry.id)
     setPending(null)
   }
   const studio =
@@ -125,7 +143,7 @@ export default function Doctor() {
               setExample(false)
               setTarget('')
               setPending(null)
-              setSaved(false)
+              setSaved(null)
               window.speechSynthesis?.cancel()
             }}
           >
@@ -150,6 +168,13 @@ export default function Doctor() {
                     : 'New session'}
               </small>
             </div>
+            <div role="status">{announcement}</div>
+            {example && (
+              <p>
+                Practice only. Example adjustments stay out of your journal.
+                Choose a target or enter your own mix to begin.
+              </p>
+            )}
             <div className={s.pair}>
               {[target, sample].map((hex, i) => (
                 <button
@@ -282,7 +307,17 @@ export default function Doctor() {
                     <p>{instruction}</p>
                   )}
                   <div className={s.actions}>
-                    <button onClick={() => setEdit('Resample mix')}>
+                    <button
+                      onClick={() => {
+                        measuring.current = result?.steps.length
+                          ? {
+                              predicted: repeat?.predicted || result.hex,
+                              steps: result.steps,
+                            }
+                          : null
+                        setEdit('Resample mix')
+                      }}
+                    >
                       Resample mix →
                     </button>
                     <button
@@ -307,6 +342,7 @@ export default function Doctor() {
                 {palette.name} · {palette.colors.length} tubes
               </span>
             </div>
+            {savedId && phase === 'saving' && <p role="status">Saving dose…</p>}
             {saved && (
               <Link
                 href={
@@ -329,7 +365,7 @@ export default function Doctor() {
               <button
                 onClick={() => {
                   setPending(null)
-                  setSaved(false)
+                  setSaved(null)
                   setSamples(samples.slice(0, -1))
                 }}
               >
@@ -358,20 +394,20 @@ export default function Doctor() {
       {edit && (
         <Sampler
           title={edit}
+          confirmUnchanged
           value={(edit === 'Target' ? target : sample) || '#808080'}
           close={() => setEdit('')}
           save={(v) => {
             window.speechSynthesis?.cancel()
-            setSaved(false)
+            setSaved(null)
             setPending(
-              edit === 'Resample mix' && sample && result?.steps.length
+              edit === 'Resample mix' && !example && sample && measuring.current
                 ? {
                     id: generatePaletteId(),
                     target,
                     base: sample,
                     actual: v,
-                    predicted: repeat?.predicted || result.hex,
-                    steps: result.steps,
+                    ...measuring.current,
                     note: '',
                   }
                 : null,
@@ -380,7 +416,7 @@ export default function Doctor() {
               setTarget(v)
               setSamples(example ? [] : samples.slice(-1))
             } else setSamples(edit === 'Resample mix' ? [...samples, v] : [v])
-            setExample(false)
+            if (edit !== 'Resample mix') setExample(false)
             setEdit('')
           }}
         />

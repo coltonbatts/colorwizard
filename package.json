@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest",
     "test:fast": "vitest run --exclude '**/benchmark.test.ts'",
+    "smoke:studio": "node scripts/smoke-studio.mjs",
     "smoke:core": "node scripts/smoke-core-flow.mjs",
     "smoke:canvas": "node scripts/smoke-canvas-setup.mjs",
     "unreachable": "node scripts/find-unreachable.mjs",
