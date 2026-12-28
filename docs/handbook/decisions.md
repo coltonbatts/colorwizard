@@ -3,14 +3,14 @@
 
 **Confirmed scope · 2026-12-27** The founder requested a comprehensive audit and permanent handbook before additional features. Product changes, outreach, pricing activation and publication are outside this assignment.
 
-D1–D3 are confirmed. D4–D7 remain open. Proposed directions for open decisions are discussion starters.
+D1–D3 and the D4 beta format are confirmed. The D4 readiness review and D5–D7 remain open. Proposed directions for open decisions are discussion starters.
 
 | ID | Due | Founder question | Proposed direction | Reconsider when |
 |---|---|---|---|---|
 | D1 | Confirmed | Who receives the next 90 days? | Serious hobbyist painters first, professional painters as the aspirational audience, embroidery retained | E1 fails or another segment shows stronger evidence |
 | D2 | Confirmed | What can the founder commit? | 20 hours per week and a $200 monthly operating cap | Actual time or spending exceeds the limit |
 | D3 | Confirmed | What has already been promised or sold? | No prior sales or customer promises, per founder | A receipt, license or customer contradicts the plan |
-| D4 | Day 42 | Is the pilot safe and useful? | Require E2–E4 review and protection of participant records | Any loss or harm stop condition |
+| D4 | Format confirmed · review day 42 | Is the hybrid pilot safe and useful? | Review E2–E4 and protection of participant records before enrollment | Any loss or harm stop condition |
 | D5 | Day 77 | Which platform and format are worth selling? | Compare a defined edition with annual support. Defer billing until proven. | Device mix or retention undermines the offer |
 | D6 | Day 77 | Are recovery, support and terms ready? | Hold transactions while any critical gate remains open | Clean restore and fulfillment rehearsal pass |
 | D7 | Day 90 | Continue, narrow or pause? | Select one outcome from the roadmap with observed denominators | Next cohort materially changes results |
@@ -32,3 +32,9 @@ Use these limits instead of assuming full-time availability or an accelerated bu
 ## D3 · Commercial starting point · Confirmed December 27, 2026
 
 Colton Batts confirmed option A. Nobody has paid for ColorWizard or been promised an offer. The prior pricing drafts and test checkout create no known customer commitments. This is founder confirmation without an independent transaction audit. Reopen if contrary evidence appears. Future pricing, packaging and launch remain undecided.
+
+## D4 · Hybrid beta · Format confirmed December 27, 2026
+
+Colton Batts chose option C. Keep the public application accessible and run a structured Founding Artists Program with 15 serious hobbyist painters, 5 professional painters and 5 embroidery artists. Offer early access, a direct feedback channel and optional recognition with permission. Separate public observations from the cohort and report painting and embroidery independently.
+
+The hybrid approach combines open discovery with repeat observations. A private-only study limits discovery and a public-only beta lacks a stable follow-up group. Day 42 readiness remains open pending E2–E4 and a review of participant data protection. No enrollment, publication or paid launch is implied.

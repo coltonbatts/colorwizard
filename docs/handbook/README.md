@@ -7,6 +7,8 @@ Would a painter reach for ColorWizard on a second painting because it helped res
 
 **Confirmed audience · D1** Serious hobbyist painters come first. Professional painters are the aspirational audience. Embroidery stays in scope with separate research.
 
+**Confirmed beta format · D4** Keep public access and study 25 Founding Artists separately. The day 42 readiness review remains open.
+
 **Recommendation** Run a 90-day evaluation of correction and recall with weekly oil painters. Preserve the free reference tools and embroidery workflow. Test three embroiderers separately in the first fortnight because the older roadmap records regular use there. Defer a paid launch. A competitor already offers [camera correction](https://colorstudy.app/using-the-app), and our existing library backup omits a painter's journal.
 
 **Current evidence** Software behavior is testable. No verified customer count, paid conversion, retention cohort or controlled physical trial rate was available for this review. A blank result means unknown. No new price, deadline or policy has been approved.

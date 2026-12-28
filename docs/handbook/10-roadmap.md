@@ -11,7 +11,7 @@ This is a proposed research schedule for one person. D2 sets 20 hours per week a
 | 15–21 | Run ten E2 sessions. Rehearse recovery with synthetic data. Establish controlled lighting and drying protocol. | First failure map, restore gap list and measurement baseline |
 | 22–35 | Run ten painters × five E3 cases, in small batches. Start E4 revisits. | Coded controls, dry follow-up schedule, pause checks every ten cases |
 | 36–42 | Finish available judgments. Run five digital comparisons. Review E2–E4 and storage risks. | Decide whether a supervised extended beta is appropriate. Delay if results pending. |
-| 43–49 | If eligible, begin 25-person E5 cohort. Record one index date each. Keep separate copies of participants' important notes. | Locked denominator and opportunity baseline. No sole reliance on prototype storage. |
+| 43–49 | If eligible, begin the E5 Founding Artists Program alongside public access. Enroll 15 hobbyist painters, 5 professional painters and 5 embroiderers. Record one index date each. Keep separate copies of participants' important notes. | Locked denominator and opportunity baseline. No sole reliance on prototype storage. |
 | 50–63 | Observe independent returns and channel costs, interview non-users. Rehearse offer cards and support answers. | Day 7/14 notes and a provisional package |
 | 64–77 | Complete days 22–28 for every participant. Analyze helpful returns. Revisit recovery, commercial promises and cash model. | E5 retention table, D4–D6 and release readiness verdict |
 | 78–84 | If readiness is approved, test E6 with a single defined offer. Otherwise collect objections only. | Offer log or explicit blocked status |

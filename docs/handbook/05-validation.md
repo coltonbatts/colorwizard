@@ -11,7 +11,7 @@ Freeze the build identifier, protocol, sample and exclusions before trials. Sepa
 | E2 | 10 uncoached first sessions | At least 8 select a real target, verify available paints and explain the dose in five minutes | Identify the first failed step. Rehearse a paper alternative before proposing code. |
 | E3 | 50 paired physical cases | At least 38 app adjustments beat the original pile, 30 beat the usual method, no more than 5 worsen the original | Stop performance claims. Isolate capture, dosage, model or unmixable target. |
 | E4 | 10 returning painters, two tasks each | At least 7 retrieve a useful trial in 60 seconds and median retrieval is faster than their usual record | Reposition as a manual log or retire the memory promise. Report exact automatic hits separately. |
-| E5 | Fixed cohort of 25 beta starters | At least 10 independently use it on real work on days 22–28. At least 8 report a helpful outcome then. | Interview five non-returners. Separate lack of painting opportunities from product rejection. |
+| E5 | Founding Artists · 15 hobbyist painters, 5 professionals, 5 embroiderers | Proposed painter gate on days 22–28: 8 of 20 return independently for real work and at least 7 of those report a helpful outcome. Report each painter subgroup. Record embroidery returns and helpful outcomes separately out of 5. Exclude public traffic. | Interview five non-returners. Separate lack of painting opportunities from product rejection. |
 | E6 | One defined offer to 20 qualified people after readiness approval | Five paid and retained through stated refund period, including three outside the founder's circle | Review perceived value, setup and format. No deposits without a deliverable. Record interest separately if blocked. |
 
 ## E3 · Split-pile test
