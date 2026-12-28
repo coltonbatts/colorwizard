@@ -58,6 +58,8 @@ Leave Doctor open. Disable Titanium White in another Studio tab. Refocus Doctor.
 
 ### Restore a complete studio on a clean device
 
+**Implemented and verified locally** · [Desktop and browser inventories, restore checks and release limits](studio-backup.md)
+
 The v2 library backup contains saved library and thread pieces. Studio, custom palettes and the separate workbench records are outside that payload. A successful library restore can leave a customer starting over.
 
 **Close when** — Define a versioned inventory of every supported record and artwork dependency. Restore from empty, repeat import, resolve conflicts, reject corrupt files without partial writes, and open legacy backups. Verify counts and rendered work offline.

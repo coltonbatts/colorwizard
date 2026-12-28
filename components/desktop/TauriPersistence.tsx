@@ -262,35 +262,37 @@ interface PersistedProjectSnapshot {
   paintPaletteState: PersistedPaintPaletteState
 }
 
+// The gallery can mount while the outgoing project's exit flush is still in flight.
+const pendingSaves = new Map<number, Promise<boolean>>()
+
+export async function waitForProjectSaves() {
+  for (const [id, saved] of pendingSaves) {
+    if (!(await saved)) throw Error('Study '+id+' did not finish saving. Reopen and save it before backing up.')
+  }
+}
+
 function persistDesktopProjectState(projectId: number, snapshot: PersistedProjectSnapshot): void {
   const { palettes, pinnedColors, canvasState, calibrationState, layoutState, paintPaletteState } = snapshot
-
-  savePalettes(projectId, palettes).catch((err: unknown) => {
-    console.error('[Tauri] Save palettes failed:', err)
-  })
-
-  savePinnedColors(projectId, pinnedColors).catch((err: unknown) => {
-    console.error('[Tauri] Save pinned colors failed:', err)
-  })
-
-  setAppSetting(projectSettingKey(projectId, 'canvas'), JSON.stringify(canvasState)).catch((err: unknown) => {
-    console.error('[Tauri] Save canvas state failed:', err)
-  })
-
-  setAppSetting(projectSettingKey(projectId, 'calibration'), JSON.stringify(calibrationState)).catch((err: unknown) => {
-    console.error('[Tauri] Save calibration failed:', err)
-  })
-
-  setAppSetting(projectSettingKey(projectId, 'layout'), JSON.stringify(layoutState)).catch((err: unknown) => {
-    console.error('[Tauri] Save layout failed:', err)
-  })
-
-  setAppSetting(projectSettingKey(projectId, 'paintPalette'), JSON.stringify(paintPaletteState)).catch((err: unknown) => {
-    console.error('[Tauri] Save paint palette state failed:', err)
-  })
-
-  updateProject(projectId, undefined, canvasState.referenceImage).catch((err: unknown) => {
-    console.error('[Tauri] Failed to update project modified time:', err)
+  const save = async () => {
+    const results = await Promise.allSettled([
+      savePalettes(projectId, palettes),
+      savePinnedColors(projectId, pinnedColors),
+      setAppSetting(projectSettingKey(projectId, 'canvas'), JSON.stringify(canvasState)),
+      setAppSetting(projectSettingKey(projectId, 'calibration'), JSON.stringify(calibrationState)),
+      setAppSetting(projectSettingKey(projectId, 'layout'), JSON.stringify(layoutState)),
+      setAppSetting(projectSettingKey(projectId, 'paintPalette'), JSON.stringify(paintPaletteState)),
+      updateProject(projectId, undefined, canvasState.referenceImage),
+    ])
+    for (const result of results) {
+      if (result.status === 'rejected') console.error('[Tauri] Study save failed:', result.reason)
+    }
+    return results.every(result => result.status === 'fulfilled')
+  }
+  const previous = pendingSaves.get(projectId)
+  const pending = previous ? previous.then(save) : save()
+  pendingSaves.set(projectId, pending)
+  void pending.then(ok => {
+    if (ok && pendingSaves.get(projectId) === pending) pendingSaves.delete(projectId)
   })
 }
 

@@ -11,6 +11,10 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
             commands::cw_init_database,
+            commands::recovery::cw_project_snapshot,
+            commands::recovery::cw_project_plan,
+            commands::recovery::cw_project_restore,
+            commands::recovery::cw_project_write,
             commands::cw_read_file_as_data_url,
             commands::cw_create_project,
             commands::cw_list_projects,

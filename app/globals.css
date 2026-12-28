@@ -1154,3 +1154,24 @@ select:focus-visible,
 textarea:focus-visible {
   border-color: var(--ink);
 }
+
+.project-recovery {
+  margin: auto;
+  width: min(560px, 92vw);
+  max-height: 84vh;
+  padding: 28px;
+  background: var(--paper-shell);
+  color: var(--ink);
+  border-radius: 16px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.project-recovery::backdrop { background: #14231fc2; }
+.project-recovery h2 { font-size: 26px; font-weight: 650; }
+.project-recovery h3 { font-weight: 650; }
+.project-recovery p, .project-recovery label { display: block; margin: 14px 0; line-height: 1.5; }
+.project-recovery input, .project-recovery select { display: block; margin-top: 6px; max-width: 100%; padding: 8px; border: 1px solid #839087; border-radius: 6px; }
+.project-recovery fieldset button { padding: 0 16px; background: #193e33; color: white; border-radius: 22px; margin: 6px 8px 0 0; }
+.project-recovery fieldset button:last-child { background: transparent; color: inherit; border: 1px solid; }
+.project-recovery button:disabled { opacity: .5; }
+.project-recovery [role=alert] { color: #983918; }

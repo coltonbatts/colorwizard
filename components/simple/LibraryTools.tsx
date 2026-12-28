@@ -109,6 +109,7 @@ export default function LibraryTools({ library, libraryReadable, pieces, savedPi
         {(library.colors.length > 0 || piecesToKeep.length > 0) && <button type="button" className={styles.linkButton} onClick={download}>Download a backup</button>}
         <button type="button" className={styles.linkButton} disabled={!canWrite} onClick={() => inputRef.current?.click()}>Restore from a backup…</button>
       </div>
+      <a href="/studio?tab=backup" className={styles.linkButton}>Back up or restore the entire browser studio →</a>
       {!canWrite && <p className={styles.smallNote}>Saved {libraryReadable ? 'pieces' : 'colors'} can’t be read in this browser, so restoring is off to protect what is there.</p>}
       {pending && plan && (
         <div className={styles.importPreview} role="group" aria-label="Import preview">

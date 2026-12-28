@@ -409,6 +409,20 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
     await openPicture(() => decodeImageFile(file), file.name, () => canvasPictureKey(file), section ?? undefined)
   }, [atWelcome, openPicture])
 
+  const restoredKey = useRef('')
+  useEffect(() => {
+    const query = new URLSearchParams(location.search)
+    const key = query.get('artwork')
+    if (!key || !/^[a-f0-9]{64}$/.test(key) || restoredKey.current === key) return
+    restoredKey.current = key
+    void openPicture(async () => {
+      const { original } = await import('@/lib/archiveImages')
+      const src = await original(key)
+      if (!src) throw Error('Missing restored picture')
+      return decodeImageFile(await (await fetch(src)).blob())
+    }, 'Restored artwork', async () => key, query.get('tool') === 'paint' ? 'paint' : 'thread')
+  }, [openPicture])
+
   // The demo opens a real picture with a first sample already taken, as if it had been clicked.
   const openDemo = async (section: AppSection) => {
     const buffer = await openPicture(() => decodeImage(DEMO_PICTURE.src), DEMO_PICTURE.name, async () => DEMO_PICTURE.src, section)

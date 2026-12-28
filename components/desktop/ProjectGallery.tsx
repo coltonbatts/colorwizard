@@ -1,5 +1,6 @@
 'use client'
 
+import ProjectRecovery from './ProjectRecovery'
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { isDesktopApp } from '@/lib/desktop/detect'
 import { listProjects, createProject, deleteProject, resolveTauriImageSrc, loadPalettes, loadPinnedColors, type ProjectInfo } from '@/lib/desktop/tauriClient'
@@ -252,6 +253,7 @@ export default function ProjectGallery({
     <div className="project-gallery-swiss" style={style}>
       <header className="project-gallery-header">
         <div><span className="project-gallery-mark" aria-hidden="true" /><strong>ColorWizard Pro</strong></div>
+        <ProjectRecovery refresh={refresh} />
         <button type="button" onClick={() => { const next = !showSettings; setShowSettings(next); savePreference('showUtilityPanel', next) }}>Settings</button>
       </header>
 

@@ -154,6 +154,21 @@ function normalizeCard(card: unknown): ColorCard | null {
     return null
 }
 
+// Preview legacy records without mutating storage or silently dropping a card.
+export function archiveCardDeck(storage: Pick<Storage, 'getItem'>): string | null {
+    const current = storage.getItem(STORAGE_KEY)
+    if (current !== null) return current
+    const previous = storage.getItem(CARD_DECK_STORAGE_KEYS.legacy)
+    const raw = previous ?? storage.getItem(LEGACY_STORAGE_KEY)
+    if (raw === null) return null
+    const data = JSON.parse(raw)
+    const list = previous === null ? data : data.cards
+    if (!Array.isArray(list)) throw Error('Unreadable legacy color cards.')
+    const cards = list.map(normalizeCard)
+    if (cards.includes(null)) throw Error('Unreadable legacy color card.')
+    return JSON.stringify({ version: 3, cards })
+}
+
 function readStoredDeck(): CardDeckRecord | null {
     const next = safeParse<CardDeckRecord>(localStorage.getItem(STORAGE_KEY))
     if (next && next.version === 3 && Array.isArray(next.cards)) {

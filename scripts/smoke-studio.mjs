@@ -179,6 +179,16 @@ try {
   await b.waitForFunction(() =>
     localStorage.getItem('colorwizard-living-v1').includes('Keep this dose'),
   )
+  await click(b, 'Backup')
+  const archiveDownload = b.waitForEvent('download')
+  await click(b, 'Download studio backup')
+  const archive = JSON.parse(
+    await readFile(await (await archiveDownload).path(), 'utf8'),
+  )
+  const living = JSON.parse(archive.records['colorwizard-living-v1']).state
+  assert.equal(living.trials[0].note, 'Keep this dose')
+  assert.equal(living.materials.length, 4)
+  assert.ok(archive.records['colorwizard-palettes'])
   assert.deepEqual(errors, [])
   console.log('Reverse palette refresh passed')
 } finally {

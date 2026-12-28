@@ -1,3 +1,4 @@
+pub mod recovery;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions, SqliteSynchronous};
@@ -359,7 +360,8 @@ fn parse_pinned_colors_json(pinned_colors_json: &str) -> Result<Vec<ParsedPinned
             .and_then(|v| v.as_f64())
             .unwrap_or(0.0);
         let notes = color
-            .get("notes")
+            .get("label")
+            .or_else(|| color.get("notes"))
             .and_then(|v| v.as_str())
             .unwrap_or("")
             .to_string();
@@ -902,13 +904,13 @@ mod tests {
 
     static NEXT_TEST_DB_ID: AtomicU64 = AtomicU64::new(1);
 
-    struct TempDbPath {
-        dir: PathBuf,
-        db_file: PathBuf,
+    pub(super) struct TempDbPath {
+        pub(super) dir: PathBuf,
+        pub(super) db_file: PathBuf,
     }
 
     impl TempDbPath {
-        fn new(label: &str) -> Self {
+        pub(super) fn new(label: &str) -> Self {
             let id = NEXT_TEST_DB_ID.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
                 "colorwizard_test_{}_{}_{}",

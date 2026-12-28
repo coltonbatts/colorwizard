@@ -12,6 +12,7 @@ import { PALETTE, EARTH_TUBES } from '@/lib/spectral/palette'
 import { generatePaletteId, type PaletteColor } from '@/lib/types/palette'
 import Sampler from '../doctor/Sampler'
 import { progress, simpleParts } from '@/lib/paint/doctor'
+import Backup from './Backup'
 import Reference from './Reference'
 import d from '../doctor/doctor.module.css'
 import s from './studio.module.css'
@@ -20,7 +21,13 @@ const library: PaletteColor[] = [...PALETTE, ...EARTH_TUBES].map((p) => ({
   id: p.id,
   displayName: p.name,
 }))
-const tabs = ['Paints', 'Materials', 'Mix journal', 'What can I paint?']
+const tabs = [
+  'Paints',
+  'Materials',
+  'Mix journal',
+  'What can I paint?',
+  'Backup',
+]
 export default function Studio() {
   const active = usePaintPalette()
   const store = usePaletteStore()
@@ -38,6 +45,7 @@ export default function Studio() {
   const [back, setBack] = useState('/doctor')
   useEffect(() => {
     const q = new URLSearchParams(location.search)
+    if (q.get('tab') === 'backup') setTab(4)
     if (q.get('tab') === 'journal') setTab(2)
     if (q.has('target')) setBack('/doctor?' + q.toString())
   }, [])
@@ -408,6 +416,7 @@ export default function Studio() {
             activate={(id) => change(all.find((a) => a.id === id)!, false)}
           />
         </div>
+        {tab === 4 && <Backup />}
         <footer>
           Stored in this browser on this device. Swatches and recipes are
           estimates.

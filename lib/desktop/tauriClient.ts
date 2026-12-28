@@ -113,7 +113,7 @@ export function resolveTauriImageSrc(src: string | null | undefined): string | n
   return sanitizedSrc
 }
 
-function invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
+export function invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error(`Tauri invoke not available. Command: ${cmd}`))
   }

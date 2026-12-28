@@ -30,6 +30,15 @@ describe('colorCardStorage', () => {
         delete globalThis.localStorage
     })
 
+    it('backs up legacy decks without writing or silently skipping a bad row', async () => {
+        const { archiveCardDeck, CARD_DECK_STORAGE_KEYS: keys } = await import('./colorCardStorage')
+        localStorage.setItem(keys.legacy, JSON.stringify({ version: 2, cards: [makeCard()] }))
+        expect(JSON.parse(archiveCardDeck(localStorage)!).cards[0].id).toBe('card-1')
+        expect(localStorage.getItem(keys.current)).toBeNull()
+        localStorage.setItem(keys.legacy, JSON.stringify({ version: 2, cards: [null] }))
+        expect(() => archiveCardDeck(localStorage)).toThrow()
+    })
+
     function makeCard(overrides: Partial<ColorCard> = {}): ColorCard {
         return {
             id: 'card-1',

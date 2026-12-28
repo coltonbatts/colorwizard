@@ -49,7 +49,7 @@ import {
   saveDesktopWorkspacePreference,
 } from '@/lib/desktop/workspacePreferences'
 import DesktopWorkspaceEmpty from '@/components/desktop/DesktopWorkspaceEmpty'
-import { ProjectContext, type ProjectContextValue } from '@/lib/desktop/projectContext'
+import { ProjectContext } from '@/lib/desktop/projectContext'
 import ProjectGallery from '@/components/desktop/ProjectGallery'
 import TauriPersistence from '@/components/desktop/TauriPersistence'
 import LicenseActivation from '@/components/desktop/LicenseActivation'
