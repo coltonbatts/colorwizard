@@ -9,13 +9,14 @@
 
 | Segment hypothesis | Trigger and workaround | Evidence that earns investment |
 |---|---|---|
-| Primary · weekly oil painter using references and a small palette | Repeatedly neutralizes or discards a near miss. Tests dabs by eye. | Shows recent misses, uses a correction, returns independently |
+| Primary · serious hobbyist painter working from references | Repeatedly neutralizes or discards a near miss. Tests dabs by eye. | Shows recent misses, uses a correction, returns independently |
+| Aspirational · professional painter | Needs a repeatable mixture across sessions under deadline | Reuses a result on another commission and verifies the match |
 | Adjacent · instructor teaching limited palettes | Repeats a demonstration for every student | Requests a second class after observing independent use |
 | Adjacent · beginning painter | Unsure what a part means or how value differs from chroma | Completes task without coaching and can explain the adjustment |
 | Existing thread user | Chooses a DMC substitute or resumes a piece | Reopens a piece and retains overrides after restore |
 | Later · multi-medium professional | Needs paint-specific evidence and predictable output | Supplies a repeatable workflow beyond what a generic swatch can describe |
 
-The first segment fits the current oil-oriented palette and creates frequent occasions for observation. This is a recruiting choice. It does not establish who currently uses the product. Keep thread work accessible and count its outcomes separately. If correction is rare but preparation is frequent, test Paint Plan as the primary use case before expanding.
+The founder confirmed the audience in [D1](decisions.md). For the first study, recruit weekly oil painters because the current palette focuses on oils and regular sessions make repeat use observable. It does not establish who currently uses the product. Keep thread work accessible and count its outcomes separately. If correction is rare but preparation is frequent, test Paint Plan as the primary use case before expanding.
 
 ## Product promise
 

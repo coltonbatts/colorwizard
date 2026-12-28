@@ -3,7 +3,7 @@
 
 ## Recruit without selecting for enthusiasm
 
-Seek 15 adults who painted in oils at least weekly in the last month, used a reference recently and can show their usual palette. Include five newer painters, five experienced hobbyists and five working or teaching artists. Assign one primary group per person. Include phone-first users and paper-only planners. Recruit from two or more unrelated sources, at most five close personal contacts. Record refusals. Do not screen for interest in color software.
+Seek 15 adults who painted in oils at least weekly in the last month, used a reference recently and can show their usual palette. Recruit ten serious hobbyists across experience levels and five working or teaching artists for comparison. Report hobbyist results separately alongside the full E1 count. Assign one primary group per person. Include phone-first users and paper-only planners. Recruit from two or more unrelated sources, at most five close personal contacts. Record refusals. Do not screen for interest in color software.
 
 Invite three thread users separately for a continuity check. Avoid combining these interviews with the painter denominator. Seek accommodation preferences without requesting diagnoses.
 

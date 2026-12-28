@@ -5,6 +5,8 @@
 
 Would a painter reach for ColorWizard on a second painting because it helped rescue the first one? Until we observe that behavior, keep the current tools available for testing and pause new feature work. A second question matters just as much. Does a saved trial help on a different day, when the camera rarely returns the identical color?
 
+**Confirmed audience · D1** Serious hobbyist painters come first. Professional painters are the aspirational audience. Embroidery stays in scope with separate research.
+
 **Recommendation** Run a 90-day evaluation of correction and recall with weekly oil painters. Preserve the free reference tools and embroidery workflow. Test three embroiderers separately in the first fortnight because the older roadmap records regular use there. Defer a paid launch. A competitor already offers [camera correction](https://colorstudy.app/using-the-app), and our existing library backup omits a painter's journal.
 
 **Current evidence** Software behavior is testable. No verified customer count, paid conversion, retention cohort or controlled physical trial rate was available for this review. A blank result means unknown. No new price, deadline or policy has been approved.
@@ -27,7 +29,7 @@ Would a painter reach for ColorWizard on a second painting because it helped res
 
 ## First working session
 
-1. Colton records time, budget, first audience and any existing buyer promises in [Decisions](decisions.md). Keep actual personal finances outside Git.
+1. Colton records time, budget and any existing buyer promises in [Decisions](decisions.md). Keep actual personal finances outside Git.
 2. Copy the [field sheets](field/README.md) to a private study folder. Rehearse one split-pile trial. A rehearsal never enters the sample.
 3. Select five potential interviewees from two sources. Use the invitation in the discovery kit when ready. Do not pitch a subscription.
 4. Review the first five observations before changing the script. Keep original observations separate from interpretations.

@@ -5,7 +5,7 @@ This is a proposed research schedule for one person. Target 12–15 hours per we
 
 | Days | Work | Exit evidence |
 |---|---|---|
-| 1–3 | Resolve D1–D3, inventory prior offers and identify a reproducible pilot build. Rehearse one comparison. | Decision entries, pilot identifier, private folder, blank sheets and exclusion rules |
+| 1–3 | Apply D1 and resolve D2–D3, inventory prior offers and identify a reproducible pilot build. Rehearse one comparison. | Decision entries, pilot identifier, private folder, blank sheets and exclusion rules |
 | 4–10 | Ten interviews across two channels. Observe work before showing software. | Ten de-identified episode records, including counterexamples |
 | 11–14 | Five more interviews and three independent thread checks (T1). Analyze frequency, severity and workarounds. | E1 review. If weak, interview preparation-first painters before proceeding. |
 | 15–21 | Run ten E2 sessions. Rehearse recovery with synthetic data. Establish controlled lighting and drying protocol. | First failure map, restore gap list and measurement baseline |

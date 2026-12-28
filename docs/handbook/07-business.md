@@ -5,7 +5,7 @@
 
 | Element | Working hypothesis |
 |---|---|
-| Customer | Weekly reference-based oil painter. Instructors are initially a route to painters. |
+| Customer | Serious hobbyist painters first. Professionals are the aspirational audience. Embroidery remains a distinct use case. Instructors are initially a route to painters. |
 | Value | Make a useful next adjustment, preserve what worked and avoid repeating a recorded miss. |
 | Channels | Instructor demonstrations, small studio groups, search pages answering one mixing problem, founder process videos. |
 | Relationship | Account-free first use, opt-in field cohort and direct founder support with clear availability. |
