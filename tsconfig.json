@@ -39,6 +39,7 @@
     "**/*.test.ts",
     "**/*.spec.ts",
     "colorwizard",
-    "motion"
+    "motion",
+    "output"
   ]
 }

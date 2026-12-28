@@ -1,0 +1,308 @@
+.page {
+  height: 100dvh;
+  overflow: auto;
+  background: #f8f6ef;
+  color: #232e26;
+  font:
+    16px/1.45 Helvetica,
+    Arial,
+    sans-serif;
+}
+.wrap {
+  max-width: 1110px;
+  padding: 0 32px 48px;
+  margin: auto;
+}
+.row,
+.actions,
+.tube {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.page header {
+  height: 78px;
+  border-bottom: 1px solid #d5d6cc;
+}
+.page header a,
+.page h1,
+.page h2 {
+  font:
+    500 32px/1 'EB Garamond',
+    Georgia,
+    serif;
+  letter-spacing: -0.035em;
+}
+.page h1 {
+  font-size: clamp(54px, 7vw, 84px);
+}
+.page em {
+  color: #a44429;
+}
+.title {
+  margin: 34px 0;
+}
+.page p,
+.page footer {
+  color: #60685f;
+  margin: 12px 0 20px;
+}
+.page button,
+.file {
+  cursor: pointer;
+  font:
+    500 15px Helvetica,
+    Arial,
+    sans-serif;
+  border: 1px solid #a4ada3;
+  border-radius: 30px;
+  padding: 13px 18px;
+  background: transparent;
+  color: inherit;
+}
+.page button:hover,
+.file:hover {
+  filter: brightness(0.94);
+  box-shadow: 0 0 0 2px currentColor;
+}
+.page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 6%;
+  margin-bottom: 32px;
+}
+.page small,
+.pair code {
+  font:
+    500 12px 'JetBrains Mono',
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.pair,
+.preview {
+  display: flex;
+  overflow: hidden;
+  border-radius: 16px;
+  margin-top: 20px;
+}
+.pair button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  height: 208px;
+  border: 0;
+  border-radius: 0;
+  padding: 20px;
+  font-size: 19px;
+}
+.pair button:focus-visible {
+  outline: 3px dashed currentColor;
+  outline-offset: -6px;
+}
+.pair span {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+.pair + p,
+.page footer {
+  font-size: 14px;
+}
+.axis {
+  display: grid;
+  grid-template-columns: 100px 1fr 80px;
+  align-items: center;
+  gap: 15px;
+  margin: 15px 0;
+  font-size: 14px;
+}
+.axis strong {
+  text-align: right;
+}
+.axis div {
+  position: relative;
+  background: #dbded4;
+  height: 4px;
+  border-radius: 4px;
+}
+.axis div:before {
+  content: '';
+  position: absolute;
+  height: 14px;
+  top: -5px;
+  left: 50%;
+  border-left: 1px solid #737a70;
+}
+.axis i {
+  position: absolute;
+  top: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #a44429;
+  transform: translateX(-50%);
+}
+.plan {
+  background: #193e33;
+  color: white;
+  border-radius: 22px;
+  padding: 32px;
+}
+.plan small {
+  color: #d3eaa8;
+}
+.plan h2 {
+  font-size: 44px;
+  margin: 17px 0;
+}
+.plan p {
+  color: #e2ebe3;
+}
+.tube {
+  border-top: 1px solid #91a29666;
+  padding: 12px 0;
+}
+.tube i {
+  width: 30px;
+  height: 30px;
+  border: 1px solid #ffffff55;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.tube strong {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.preview i {
+  height: 54px;
+  flex: 1;
+}
+.preview + .row {
+  font-size: 13px;
+  margin-top: 7px;
+  color: #dae4dc;
+}
+.actions {
+  margin-top: 26px;
+  flex-wrap: wrap;
+}
+.actions button:first-child,
+.page .primary {
+  background: #dcf2b5;
+  color: #143c30;
+  border-color: transparent;
+  flex: 1;
+}
+.paints {
+  padding: 18px 4px;
+}
+.paints summary {
+  cursor: pointer;
+}
+.page footer {
+  border-top: 1px solid #d5d6cc;
+  padding-top: 18px;
+}
+.dialog {
+  background: #f8f6ef;
+  color: inherit;
+  border: none;
+  border-radius: 18px;
+  margin: auto;
+  width: min(500px, 96vw);
+  padding: 24px;
+  max-height: 94dvh;
+}
+.dialog::backdrop {
+  background: #15251fc4;
+}
+.dialog .row {
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.dialog video,
+.dialog canvas {
+  max-height: 42dvh;
+  max-width: 100%;
+  margin: auto;
+  cursor: crosshair;
+}
+.dialog input {
+  width: 110px;
+  padding: 8px;
+  border: 1px solid #aaa;
+  border-radius: 6px;
+}
+.dialog input[type='color'] {
+  width: 48px;
+  height: 44px;
+  padding: 2px;
+}
+.file {
+  position: relative;
+  overflow: hidden;
+}
+.file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.file:focus-within {
+  outline: 2px solid;
+}
+@media (max-width: 780px) {
+  .wrap {
+    padding: 0 18px 26px;
+  }
+  .grid {
+    display: block;
+  }
+  .title {
+    margin: 24px 0;
+  }
+  .pair button {
+    height: 144px;
+    padding: 14px;
+  }
+  .page h2 {
+    font-size: 27px;
+  }
+  .plan {
+    margin-top: 24px;
+    padding: 22px;
+  }
+  .page header a {
+    font-size: 27px;
+  }
+  .page button,
+  .file {
+    padding: 13px;
+    font-size: 14px;
+  }
+  .axis {
+    margin: 12px 0;
+  }
+  .dialog {
+    padding: 14px;
+  }
+  .tube {
+    font-size: 14px;
+  }
+  .page small {
+    font-size: 10px;
+  }
+}
+.studio,.saveTrial{margin-top:16px;padding:16px;border-radius:14px;background:#ebe9df}
+.studio{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.studio a{font-weight:600;text-decoration:underline}
+.saveTrial button{margin:4px}
+.saveTrial{margin:0 0 16px}

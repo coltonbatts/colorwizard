@@ -917,7 +917,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               onPlace={placeIncoming}
               onCancel={() => setIncoming(null)}
             />
-            <p className={styles.welcomePrivacy}>Drop a picture anywhere. It stays on your device.</p>
+            <p className={styles.welcomePrivacy}>Drop a picture anywhere. It stays on your device. <a style={{textDecoration:"underline"}} href="/doctor">Color Doctor</a> · <a style={{textDecoration:"underline"}} href="/studio">Living Palette →</a></p>
 
             {(error || opening || isDragging) && (
               <p className={styles.welcomeFeedback} role={error ? 'alert' : 'status'}>
@@ -1283,6 +1283,8 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               canvasTransfer={canvasSetup.canvasDraft && canvasSetup.crop && originalSource ? { draft: canvasSetup.canvasDraft, crop: canvasSetup.crop, source: originalSource, trials: canvasSetup.trialRecipes } : undefined}
             />
           ) : color ? (
+            <>
+            <a style={{display:"block",textDecoration:"underline",marginBottom:12}} href={`/doctor?target=${color.hex.slice(1)}`} target="_blank" rel="noopener">Correct this mix in Color Doctor ↗</a>
             <ColorReadout
               color={color}
               arrival={arrival}
@@ -1299,6 +1301,7 @@ export default function SimpleApp({ initialSection }: SimpleAppProps = {}) {
               onOpenColor={openColor}
               onMatchThread={matchInThread}
             />
+            </>
           ) : (
             <p className={styles.emptyReadout}>{source ? 'Pick a color from the picture.' : 'Your recipe will appear here.'}</p>
           )}
