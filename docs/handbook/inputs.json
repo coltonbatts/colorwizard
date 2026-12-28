@@ -9,6 +9,6 @@
   "support_per_active_month": 0.25,
   "acquisition_per_new_buyer": 3,
   "monthly_churn": 0.06,
-  "prices": {"once": 29, "annual": 25, "monthly": 6.99},
+  "prices": {"once": 39, "annual": 25, "monthly": 6.99},
   "cases": {"low": [100, 0.02], "base": [400, 0.05], "high": [1200, 0.08]}
 }

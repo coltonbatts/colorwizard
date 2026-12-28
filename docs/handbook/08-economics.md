@@ -3,7 +3,7 @@
 
 **Operating limit** [D2](decisions.md) caps current project spending at $200 per month. The scenarios below explore a future commercial operation. They do not change the cap or establish a founder salary.
 
-**Decision** Can a realistic stream of first-time purchasers support the time this product demands? No verified sales, personal draw, traffic, tax, operating cost or retention figures were supplied. Every input is hypothetical. No personal financial data should enter this repository.
+**Decision** Can a realistic stream of first-time purchasers support the time this product demands? No verified sales, personal draw, traffic, tax, operating cost or retention figures were supplied. The $39 price is the D5 planning choice. Other inputs are hypothetical. Subscription rows are comparisons only. No upgrade revenue is assumed. No personal financial data should enter this repository.
 
 ## Run and change the model
 
@@ -25,11 +25,11 @@ Inputs assume zero opening customers, $6,000 opening cash, $150 monthly overhead
 
 | Plan | Low / base / high gross | Base cash contribution before draw | Base ending cash after draw | New buyers/month to cover draw and costs |
 |---|---:|---:|---:|---:|
-| $29 once | $696 / $6,960 / $33,408 | $3,282 | −$26,718 | 149 |
+| $39 once | $936 / $9,360 / $44,928 | $5,442 | −$24,558 | 105 |
 | $25 annual | $600 / $6,000 / $28,800 | $2,418 | −$27,582 | 180 |
 | $6.99 monthly | $883 / $8,829 / $42,381 | $4,732 | −$25,268 | 116 |
 
-Rounded annual figures. At 5% conversion the one-time case requires 2,980 qualified prospects per month. At 2% it requires 7,450. The monthly model benefits from ongoing collections, but assumes equal acquisition across formats and retention that we have not seen. Do not choose a subscription from this table alone. Even the high monthly case ends about $448 below zero after the hypothetical draw and initial cash.
+Rounded annual figures. At 5% conversion the one-time case requires 2,100 qualified prospects per month. At 2% it requires 5,250. The monthly model benefits from ongoing collections, but assumes equal acquisition across formats and retention that we have not seen. Do not choose a subscription from this table alone. Even the high monthly case ends about $448 below zero after the hypothetical draw and initial cash.
 
 **Mechanics** New buyers = reach × conversion. Monthly accounts = prior accounts × (1 − churn) + new buyers. Monthly gross charges all active accounts. Annual and one-time charge only new buyers and retain support costs through year one. Refunds reduce revenue without reducing the support population. Contribution subtracts fees, refund reserve, acquisition, support and fixed costs. Closing cash adds contribution and subtracts draw. Break-even divides total overhead plus draw by the period contribution of one new buyer per month before overhead, rounding up. Opening cash is excluded from break-even.
 

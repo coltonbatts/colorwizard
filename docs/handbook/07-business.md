@@ -9,7 +9,7 @@
 | Value | Make a useful next adjustment, preserve what worked and avoid repeating a recorded miss. |
 | Channels | Instructor demonstrations, small studio groups, search pages answering one mixing problem, founder process videos. |
 | Relationship | Account-free first use, opt-in field cohort and direct founder support with clear availability. |
-| Revenue | Test a one-time defined edition against an annual studio offering. No sale until scope and delivery pass review. |
+| Revenue | Free web app and a $39 one-time Pro edition with optional paid major upgrades (D5). No sale until scope and delivery pass review. |
 | Resources | Solver, existing audience if verified, field evidence, brand, distribution rights and founder time. Local private journals remain the artists' data. |
 | Activities | Observe, validate, support, publish reproducible studies and maintain reliability. |
 | Partners | Independent instructors and studios. Distinguish sponsored materials from independent trials. |
@@ -25,7 +25,7 @@
 
 **Open tools** Keep currently available web sampling, basic recipes, thread, personal records, access and export available. Avoid retroactively restricting prototype users' work. **Studio candidate** Offer a defined edition only once measured correction history, tested recovery and reusable projects form a coherent benefit. Do not charge for a camera button, a data export escape hatch or unverified accuracy. Do not promise cloud sync, all future editions or cross-platform access.
 
-**Price discovery** Show two written cards in alternating order after E4. Same functional scope and support terms, with $29 once for a defined edition or $25 annually for continuing updates. Include “keep using free tools” and “neither.” Ask what would have to change to justify each, the buyer's current spend and whether device compatibility changes the answer. Record preference as stated interest only. No fake checkout.
+**Price discovery** After E4, show a written $39 Pro offer with the supported platform, edition boundaries and optional major upgrades clearly described. Include “keep using free tools” and “neither.” Ask what would have to change to justify each, the buyer's current spend and whether device compatibility changes the answer. Record preference as stated interest only. No fake checkout.
 
 **Real offer** Only after founder approval, a named supported platform, delivery and recovery rehearsal, clear terms, support capacity, purchase receipt, refund and entitlement tests. Choose ONE offer for 20 qualified people. Count deliveries, payments, refunds and continued use separately. If blocked, record E6 as blocked and keep interviews going. If customers prefer a single purchase, price the maintenance obligation into the offer. An annual term needs evidence of continuing value.
 

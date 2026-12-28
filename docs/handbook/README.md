@@ -11,7 +11,7 @@ Would a painter reach for ColorWizard on a second painting because it helped res
 
 **Recommendation** Run a 90-day evaluation of correction and recall with weekly oil painters. Preserve the free reference tools and embroidery workflow. Test three embroiderers separately in the first fortnight because the older roadmap records regular use there. Defer a paid launch. A competitor already offers [camera correction](https://colorstudy.app/using-the-app), and our existing library backup omits a painter's journal.
 
-**Current evidence** Software behavior is testable. No verified customer count, paid conversion, retention cohort or controlled physical trial rate was available for this review. A blank result means unknown. No new price, deadline or policy has been approved.
+**Current evidence** Software behavior is testable. No verified customer count, paid conversion, retention cohort or controlled physical trial rate was available for this review. A blank result means unknown. Under [D5](decisions.md), the plan is free web access and a $39 Pro edition with optional paid major upgrades. Sales remain on hold.
 
 ## Use this handbook
 
