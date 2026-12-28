@@ -13,6 +13,10 @@ Would a painter reach for ColorWizard on a second painting because it helped res
 
 **Current evidence** Software behavior is testable. No verified customer count, paid conversion, retention cohort or controlled physical trial rate was available for this review. A blank result means unknown. Under [D5](decisions.md), the plan is free web access and a $39 Pro edition with optional paid major upgrades. Sales remain on hold.
 
+## Premium launch review
+
+[Read the readiness verdict](readiness/README.md) · [Filter 38 launch tickets](readiness/review.html) · [Open the backlog](readiness/backlog.md) · [Review workflow coverage](readiness/coverage.md)
+
 ## Use this handbook
 
 | When | Open | Output |
