@@ -3,7 +3,7 @@
 
 **Confirmed scope · 2026-12-27** The founder requested a comprehensive audit and permanent handbook before additional features. Product changes, outreach, pricing activation and publication are outside this assignment.
 
-D1–D3 and the D4 beta format are confirmed. D5 confirms the ownership model. D6 confirms founder-led support. D4 and D6 readiness checks, Pro platform selection and D7 remain open. Proposed directions for open decisions are discussion starters.
+D1–D3 and the D4 beta format are confirmed. D5 confirms the ownership model. D6 confirms founder-led support. D7 confirms the business ambition. Pilot and sales readiness, Pro platform selection and the day 90 evidence review remain open.
 
 | ID | Due | Founder question | Proposed direction | Reconsider when |
 |---|---|---|---|---|
@@ -13,7 +13,7 @@ D1–D3 and the D4 beta format are confirmed. D5 confirms the ownership model. D
 | D4 | Format confirmed · review day 42 | Is the hybrid pilot safe and useful? | Review E2–E4 and protection of participant records before enrollment | Any loss or harm stop condition |
 | D5 | Model confirmed · review day 77 | Which platform and format are worth selling? | Free web, $39 Pro edition and optional paid major upgrades. Validate price and platform before selling. | Device mix or retention undermines the offer |
 | D6 | Policy confirmed · review day 77 | Can we deliver founder-led support and the customer promise? | Hold sales until the [readiness checks](09-operations.md) pass | Unresolved recovery, delivery or support failures |
-| D7 | Day 90 | Continue, narrow or pause? | Select one outcome from the roadmap with observed denominators | Next cohort materially changes results |
+| D7 | Ambition confirmed · review day 90 | What business are we building? | Independent business first, scalable creative software company over time | Review evidence before expanding |
 
 Append a dated entry containing ID, decision, alternatives rejected, evidence, unresolved risk, owner and review trigger. Preserve superseded entries.
 
@@ -50,3 +50,9 @@ This replaces the subscription and lifetime-all-upgrades proposals. It requires 
 Colton Batts chose option B. Pro customers will have direct founder email support with a three-business-day first-response target, free maintenance updates for their purchased major version, complete data backup and restoration, offline functionality and a 30-day money-back guarantee.
 
 This balances personal support with the 20-hour weekly limit. Neither community-only support nor concierge onboarding is planned. Colton will review actual support hours and verify delivery before sales. This decision sets the policy. It does not certify readiness or activate a public offer.
+
+## D7 · Business ambition · Confirmed December 27, 2026
+
+Colton Batts chose B with C as the long-term ambition. Build a profitable, founder-owned independent software business capable of becoming the founder’s primary income. Aim for $5,000–$10,000 in monthly gross revenue. Over time, pursue a scalable creative software company in the $25,000–$100,000 monthly gross range.
+
+The aim goes beyond a side project. Hiring, additional platforms and new products can wait until repeat demand, support capacity and cash contribution justify them. These ranges express ambition, not forecasts, take-home pay or 90-day quotas. Colton will review the [pilot evidence](10-roadmap.md) on day 90 and decide whether to continue, narrow or pause. Current time and spending limits stay in force.

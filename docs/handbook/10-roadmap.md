@@ -3,6 +3,8 @@
 
 This is a proposed research schedule for one person. D2 sets 20 hours per week and a $200 monthly operating cap. Allow calendar time for drying and participant availability. If actual capacity is lower, extend the schedule. Never fill missing cases with simulated data. The founder owns all work. Seek a separate judge for physical comparisons.
 
+[Week one](week-one.md) translates the first seven days into a 20-hour schedule. Review the [D7 ambition](decisions.md) against evidence at day 90.
+
 | Days | Work | Exit evidence |
 |---|---|---|
 | 1–3 | Apply D1–D3 and identify a reproducible pilot build. Rehearse one comparison. | Decision entries, pilot identifier, private folder, blank sheets and exclusion rules |

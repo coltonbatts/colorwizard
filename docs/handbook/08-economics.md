@@ -5,6 +5,10 @@
 
 **Decision** Can a realistic stream of first-time purchasers support the time this product demands? No verified sales, personal draw, traffic, tax, operating cost or retention figures were supplied. The $39 price is the D5 planning choice. Other inputs are hypothetical. Subscription rows are comparisons only. No upgrade revenue is assumed. No personal financial data should enter this repository.
 
+## D7 · Translate ambition into demand
+
+At $39 per new license, reaching $5,000–$10,000 gross in a month takes 129–257 sales. At an illustrative 5% conversion rate, that means 2,580–5,140 qualified prospects per month. The longer-term $25,000–$100,000 range would require 642–2,565 sales per month at the same price. These are arithmetic scenarios before refunds and costs, with no upgrade revenue. Compare actual acquisition and support hours with the 20-hour week before expanding.
+
 ## Run and change the model
 
 From docs/handbook run the following. Only Python's standard library is needed. Use a private copy of [inputs.json](inputs.json) outside the repository for actual figures. Give its path to [model.py](model.py) as the first argument. The 108 month-by-case rows go to standard output. Required monthly acquisition goes to standard error.
