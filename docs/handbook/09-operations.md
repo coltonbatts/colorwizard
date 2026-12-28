@@ -46,3 +46,13 @@ All accountable actions belong to Colton until reassigned. Likelihood is a judgm
 **Incident procedure** Log build, platform, affected task, severity and whether work remains accessible. Suspend affected experiments. Preserve user data and reproduce with synthetic fixtures. Review [rollback guidance](../ROLLBACK_PLAN.md) against the actual platform. Obtain authorization before any external notice or production action. Reopen only after independent reproduction, recovery verification and a dated decision.
 
 **Support intake** Ask what the person was trying to do, what happened, device/browser, whether a reload changed it and whether artwork remains safe. Do not ask them to clear storage or send originals. Offer a private path to share a synthetic reproduction.
+
+## D6 · Pro readiness checklist
+
+Colton owns these checks. All remain open. Record the build, date, evidence and unresolved exceptions for each before opening sales.
+
+- [ ] Test the support mailbox and a reply. Track first human response against three business days, separately from resolution time. Review the queue each business day within the weekly support allocation.
+- [ ] Install, activate and reinstall on a clean supported device. Verify offline launch, work, save, reopen and export. Document any initial connectivity requirements.
+- [ ] Restore a full backup into a clean profile. Check custom paints, active palettes, materials, notes, trials, library, thread pieces, project files and artwork dependencies against the original. Verify corrupt imports preserve existing work.
+- [ ] Rehearse a free maintenance update within the purchased major version. Verify that declining a paid upgrade preserves access and data. Specify the maintenance period before publication.
+- [ ] Document the 30-day money-back guarantee and request channel. Rehearse purchase, refund, confirmation and license handling with test transactions. Verify the artist can recover their records.

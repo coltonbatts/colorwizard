@@ -15,7 +15,7 @@ This is a proposed research schedule for one person. D2 sets 20 hours per week a
 | 50–63 | Observe independent returns and channel costs, interview non-users. Rehearse the $39 edition offer and support answers. | Day 7/14 notes and a provisional package |
 | 64–77 | Complete days 22–28 for every participant. Analyze helpful returns. Revisit recovery, commercial promises and cash model. | E5 retention table, D4–D6 and release readiness verdict |
 | 78–84 | If readiness is approved, test E6 with a single defined offer. Otherwise collect objections only. | Offer log or explicit blocked status |
-| 85–90 | Calculate cohort results and cash implications. Record contrary evidence and any pending refund windows. | D7 and one focused next-quarter decision |
+| 85–90 | Calculate cohort results and cash implications. Record contrary evidence and any pending refund windows. | D7 provisional review. For sales on days 78–84, revisit E6 after the last 30-day refund window closes, around days 108–114. |
 
 ## Three possible endings
 
@@ -27,7 +27,7 @@ This is a proposed research schedule for one person. D2 sets 20 hours per week a
 
 ## Weekly allocation
 
-Proposed 20-hour week. Reserve 6 hours for physical trials, 5 for interviews and recruitment, 3 for technical verification, 2 for distribution research, 2 for synthesis and decisions, and 2 for support or delays. During enrollment shift time from distribution to follow-up. Every Friday identify one action to stop.
+Proposed 20-hour week. Reserve 6 hours for physical trials, 5 for interviews and recruitment, 3 for technical verification, 2 for distribution research, 2 for synthesis and decisions, and 2 for founder support spread across business days. During enrollment shift time from distribution to follow-up. Every Friday identify one action to stop.
 
 ## Monthly spending plan
 

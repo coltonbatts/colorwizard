@@ -3,7 +3,7 @@
 
 **Confirmed scope · 2026-12-27** The founder requested a comprehensive audit and permanent handbook before additional features. Product changes, outreach, pricing activation and publication are outside this assignment.
 
-D1–D3 and the D4 beta format are confirmed. D5 confirms the ownership model. D4 readiness, Pro platform selection and D6–D7 remain open. Proposed directions for open decisions are discussion starters.
+D1–D3 and the D4 beta format are confirmed. D5 confirms the ownership model. D6 confirms founder-led support. D4 and D6 readiness checks, Pro platform selection and D7 remain open. Proposed directions for open decisions are discussion starters.
 
 | ID | Due | Founder question | Proposed direction | Reconsider when |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ D1–D3 and the D4 beta format are confirmed. D5 confirms the ownership model. D
 | D3 | Confirmed | What has already been promised or sold? | No prior sales or customer promises, per founder | A receipt, license or customer contradicts the plan |
 | D4 | Format confirmed · review day 42 | Is the hybrid pilot safe and useful? | Review E2–E4 and protection of participant records before enrollment | Any loss or harm stop condition |
 | D5 | Model confirmed · review day 77 | Which platform and format are worth selling? | Free web, $39 Pro edition and optional paid major upgrades. Validate price and platform before selling. | Device mix or retention undermines the offer |
-| D6 | Day 77 | Are recovery, support and terms ready? | Hold transactions while any critical gate remains open | Clean restore and fulfillment rehearsal pass |
+| D6 | Policy confirmed · review day 77 | Can we deliver founder-led support and the customer promise? | Hold sales until the [readiness checks](09-operations.md) pass | Unresolved recovery, delivery or support failures |
 | D7 | Day 90 | Continue, narrow or pause? | Select one outcome from the roadmap with observed denominators | Next cohort materially changes results |
 
 Append a dated entry containing ID, decision, alternatives rejected, evidence, unresolved risk, owner and review trigger. Preserve superseded entries.
@@ -44,3 +44,9 @@ The hybrid approach combines open discovery with repeat observations. A private-
 Colton Batts chose option C. Keep the web app free. Plan a $39 one-time purchase for continued use of the purchased Pro edition. Customers may decline future paid major upgrades and keep using their edition without a subscription. Protect existing free workflows and user records.
 
 This replaces the subscription and lifetime-all-upgrades proposals. It requires sustainable support from new sales and optional upgrades. Validate the price, device fit and support burden at the day 77 review. The proposed $19 introductory price, Pro platform, feature list and public launch remain unapproved.
+
+## D6 · Founder-led professional support · Confirmed December 27, 2026
+
+Colton Batts chose option B. Pro customers will have direct founder email support with a three-business-day first-response target, free maintenance updates for their purchased major version, complete data backup and restoration, offline functionality and a 30-day money-back guarantee.
+
+This balances personal support with the 20-hour weekly limit. Neither community-only support nor concierge onboarding is planned. Colton will review actual support hours and verify delivery before sales. This decision sets the policy. It does not certify readiness or activate a public offer.
