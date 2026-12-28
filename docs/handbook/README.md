@@ -29,7 +29,7 @@ Would a painter reach for ColorWizard on a second painting because it helped res
 
 ## First working session
 
-1. Apply the confirmed 20 hours per week and $200 monthly cap. Colton records any existing buyer promises in [Decisions](decisions.md). Keep actual personal finances outside Git.
+1. Apply the confirmed 20 hours per week and $200 monthly cap. [D3](decisions.md) confirms no previous sales or customer promises. Keep actual personal finances outside Git.
 2. Copy the [field sheets](field/README.md) to a private study folder. Rehearse one split-pile trial. A rehearsal never enters the sample.
 3. Select five potential interviewees from two sources. Use the invitation in the discovery kit when ready. Do not pitch a subscription.
 4. Review the first five observations before changing the script. Keep original observations separate from interpretations.

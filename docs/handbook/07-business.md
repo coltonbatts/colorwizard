@@ -18,7 +18,7 @@
 ## Resolve the pricing conflict
 
 - The [desktop PRD](../prd-colorwizard-pro.md) proposes $10 once with a free web companion. The [positioning draft](../marketing/COLORWIZARD_POSITIONING.md) describes $8 monthly. A [$1 QA checkout](../payments-qa.md) is a test. The earlier $6.99 monthly and $49 annual suggestions have no verified conversion data.
-- Check old receipts, license promises and public copy before defining a new offer. Preserve any existing obligations. Until clarified, leave the web pilot free and keep native licensing separate.
+- Under [D3](decisions.md), the founder confirmed no past sales or customer promises. Treat earlier prices as historical drafts. Review public copy before any new offer. The recommendation remains a free web pilot with native licensing considered separately.
 - The [closest published alternative](https://colorstudy.app/pricing) lists $24.99 annually. A $49 annual ask would require clear evidence of incremental value. Test one clear purchase first.
 
 ## Proposed packaging
